@@ -10,11 +10,15 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -22,33 +26,23 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.ArrowBack
-import androidx.compose.material.icons.outlined.BookmarkBorder
-import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material.icons.outlined.KeyboardVoice
-import androidx.compose.material.icons.outlined.MoreHoriz
-import androidx.compose.material.icons.outlined.Send
-import androidx.compose.material.icons.outlined.Star
-import androidx.compose.material.icons.outlined.StarBorder
-import androidx.compose.material.icons.outlined.VisibilityOff
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -60,40 +54,43 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.tom7.gene.data.ChatMessage
 import com.tom7.gene.data.ChatSession
 import com.tom7.gene.data.GeneDatabase
-import com.tom7.gene.data.InsightEngine
 import com.tom7.gene.data.Interaction
 import com.tom7.gene.data.LocalRelevanceSearch
 import com.tom7.gene.data.Person
 import com.tom7.gene.data.ROLE_ASSISTANT
 import com.tom7.gene.data.ROLE_USER
 import com.tom7.gene.data.RemoteInsightEngine
-import com.tom7.gene.ui.common.GeneBarAction
-import com.tom7.gene.ui.common.GeneGlassDropdownMenu
-import com.tom7.gene.ui.common.GeneGlassIconButton
-import com.tom7.gene.ui.common.GeneGlassInputBar
-import com.tom7.gene.ui.common.geneGlassMenuItemColors
-import com.tom7.gene.ui.common.geneHazeSource
-import com.tom7.gene.ui.common.rememberGeneHazeState
+import com.tom7.gene.ui.common.GeneBrainGlyph
+import com.tom7.gene.ui.common.GrokBackButton
+import com.tom7.gene.ui.common.GrokChatTab
+import com.tom7.gene.ui.common.GrokChromeBtnSize
+import com.tom7.gene.ui.common.GrokChromeIconSize
+import com.tom7.gene.ui.common.GrokCircleButton
+import com.tom7.gene.ui.common.personBlob
 import com.tom7.gene.ui.navigation.CHAT_ASK
 import com.tom7.gene.ui.theme.GeneColors
 import com.tom7.gene.ui.theme.GeneFontFamily
 import com.tom7.gene.ui.theme.GeneRadius
-import com.tom7.gene.ui.theme.GeneSpace
 import com.tom7.gene.ui.theme.rememberGeneColors
 import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+
+private val BubbleShape = ChatBubbleMultiLineShape // fallback; prefer chatBubbleShape(lines)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -103,64 +100,44 @@ fun ChatScreen(
     mode: String,
     db: GeneDatabase,
     context: Context,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onSwitchSession: (Long?) -> Unit = {},
+    onOpenMemory: (Long) -> Unit = {},
+    onOpenMemories: () -> Unit = {},
+    onOpenProfile: () -> Unit = {}
 ) {
     val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val colors = rememberGeneColors(dark)
-    val hazeState = rememberGeneHazeState()
+    val blob = remember(person.avatar, person.name) { personBlob(person.avatar, person.name) }
 
     var temporary by remember(session?.id) { mutableStateOf(false) }
     var savedSessionId by remember(session?.id) { mutableStateOf(session?.id) }
-    var sessionTitle by remember(session?.id) { mutableStateOf(session?.title ?: "New conversation") }
+    var sessionTitle by remember(session?.id) { mutableStateOf(session?.title ?: "New chat") }
     var messages by remember(session?.id) { mutableStateOf(session?.let { db.messages(it.id) } ?: emptyList()) }
     var draft by remember { mutableStateOf(TextFieldValue("")) }
     var sending by remember { mutableStateOf(false) }
     var expandedMessageId by remember { mutableStateOf<Long?>(null) }
-    var menuOpen by remember { mutableStateOf(false) }
     var favorite by remember(session?.id) { mutableStateOf(session?.favorite == true) }
     var renameOpen by remember { mutableStateOf(false) }
-    var renameText by remember(session?.id) { mutableStateOf(session?.title ?: "New conversation") }
-    var listening by remember { mutableStateOf(false) }
+    var renameText by remember(session?.id) { mutableStateOf(session?.title ?: "New chat") }
     var autoResponded by remember(session?.id) { mutableStateOf(false) }
+    var sessionTick by remember { mutableStateOf(0) }
     val scope = rememberCoroutineScope()
+    val voice = rememberVoiceCaptureState()
+    val requestMic = rememberMicPermissionLauncher { voice.begin() }
     val memories = remember(person.id) { db.interactions(person.id) }
     val memoryMap = remember(memories) { memories.associateBy { it.id } }
-    val traits = remember(person.id, memories) { InsightEngine.persona(person, memories).traits }
-    val fullSummary = person.summary
+    val sessions = remember(person.id, sessionTick, savedSessionId) {
+        db.sessions(person.id).filter { !it.isGroup }
+    }
+    val listState = rememberLazyListState()
 
-    val speechLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        if (result.resultCode == android.app.Activity.RESULT_OK) {
-            result.data?.getStringArrayListExtra("android.speech.extra.RESULTS")?.firstOrNull()?.let { transcript ->
-                val merged = listOf(draft.text.trim(), transcript).filter { it.isNotBlank() }.joinToString(" ")
-                draft = TextFieldValue(merged, selection = TextRange(merged.length))
-            }
-        }
-        listening = false
-    }
-    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) {
-            speechLauncher.launch(
-                Intent("android.speech.action.RECOGNIZE_SPEECH").apply {
-                    putExtra("android.speech.extra.LANGUAGE_MODEL", "free_form")
-                    putExtra("android.speech.extra.PROMPT", "Speak your message")
-                }
-            )
-        } else {
-            listening = false
-        }
-    }
     fun startVoice() {
-        listening = true
-        if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-            speechLauncher.launch(
-                Intent("android.speech.action.RECOGNIZE_SPEECH").apply {
-                    putExtra("android.speech.extra.LANGUAGE_MODEL", "free_form")
-                    putExtra("android.speech.extra.PROMPT", "Speak your message")
-                }
-            )
-        } else {
-            permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-        }
+        requestMic()
+    }
+
+    fun discardVoice() {
+        voice.discard()
     }
 
     fun requestReply(question: String, id: Long?, wasTemporary: Boolean) {
@@ -168,10 +145,23 @@ fun ChatScreen(
         scope.launch {
             val relevant = LocalRelevanceSearch.relevant(memories, question, limit = 8)
             val currentMessages = messages.filter { it.role == ROLE_USER || it.role == ROLE_ASSISTANT }.dropLast(1).takeLast(10)
-            val earlierMessages = if (savedSessionId == null) db.recentMessagesFromOtherSessions(person.id, -1L, limit = 8) else db.recentMessagesFromOtherSessions(person.id, savedSessionId!!, limit = 8)
-            val reply = if (mode == CHAT_ASK) RemoteInsightEngine.askAbout(context, person, relevant, currentMessages, earlierMessages, question) else RemoteInsightEngine.personaReply(context, person, relevant, currentMessages, earlierMessages, question)
-            if (id != null && !wasTemporary) db.addMessage(id, ROLE_ASSISTANT, reply.text, reply.confidence, reply.referenceIds)
-            messages = messages + ChatMessage(-(messages.size + 1).toLong(), id ?: -1L, ROLE_ASSISTANT, reply.text, System.currentTimeMillis(), reply.confidence, reply.referenceIds)
+            val earlierMessages = if (savedSessionId == null) {
+                db.recentMessagesFromOtherSessions(person.id, -1L, limit = 8)
+            } else {
+                db.recentMessagesFromOtherSessions(person.id, savedSessionId!!, limit = 8)
+            }
+            val reply = if (mode == CHAT_ASK) {
+                RemoteInsightEngine.askAbout(context, person, relevant, currentMessages, earlierMessages, question)
+            } else {
+                RemoteInsightEngine.personaReply(context, person, relevant, currentMessages, earlierMessages, question)
+            }
+            if (id != null && !wasTemporary) {
+                db.addMessage(id, ROLE_ASSISTANT, reply.text, reply.confidence, reply.referenceIds)
+            }
+            messages = messages + ChatMessage(
+                -(messages.size + 1).toLong(), id ?: -1L, ROLE_ASSISTANT, reply.text,
+                System.currentTimeMillis(), reply.confidence, reply.referenceIds
+            )
             sending = false
         }
     }
@@ -185,10 +175,28 @@ fun ChatScreen(
         if (id != null) {
             savedSessionId = id
             db.addMessage(id, ROLE_USER, question)
-            if (sessionTitle == "New conversation") { db.updateSessionTitle(id, question); sessionTitle = question.take(60) }
+            if (sessionTitle == "New chat" || sessionTitle == "New conversation") {
+                db.updateSessionTitle(id, question)
+                sessionTitle = question.take(60)
+            }
+            sessionTick++
         }
-        messages = messages + ChatMessage(-(messages.size + 1).toLong(), id ?: -1L, ROLE_USER, question, System.currentTimeMillis(), null, emptyList())
+        messages = messages + ChatMessage(
+            -(messages.size + 1).toLong(), id ?: -1L, ROLE_USER, question,
+            System.currentTimeMillis(), null, emptyList()
+        )
         requestReply(question, id, wasTemporary)
+    }
+
+    fun sendVoice() {
+        scope.launch {
+            val transcript = voice.finishTranscript()
+            if (!transcript.isNullOrBlank()) {
+                val merged = listOf(draft.text.trim(), transcript).filter { it.isNotBlank() }.joinToString(" ")
+                draft = TextFieldValue(merged, selection = TextRange(merged.length))
+                send()
+            }
+        }
     }
 
     LaunchedEffect(session?.id, messages.size) {
@@ -198,206 +206,207 @@ fun ChatScreen(
         }
     }
 
+    LaunchedEffect(messages.size, sending) {
+        if (messages.isNotEmpty()) {
+            listState.animateScrollToItem(messages.size)
+        }
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(colors.bg)
     ) {
+        val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+        // Edge-to-edge list: messages scroll under chrome + status bar.
+        // Content padding keeps the first/last items readable when scrolled to ends.
         LazyColumn(
-            Modifier
+            state = listState,
+            modifier = Modifier
                 .fillMaxSize()
-                .geneHazeSource(hazeState)
-                .statusBarsPadding()
-                .padding(top = 56.dp)
-                .padding(bottom = 96.dp)
-                .padding(horizontal = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+                .chatEdgeFades(bg = colors.bg),
+            contentPadding = PaddingValues(
+                start = 14.dp,
+                end = 14.dp,
+                top = statusTop + 58.dp,
+                bottom = 110.dp
+            ),
+            verticalArrangement = Arrangement.spacedBy(0.dp)
         ) {
-            item {
-                Spacer(Modifier.height(12.dp))
-                if (mode == CHAT_ASK) {
-                    AskPersonaContext(
-                        person = person,
-                        summary = fullSummary,
-                        traits = traits,
-                        colors = colors
-                    )
-                }
-                if (messages.isEmpty()) ChatWelcome(person.name, mode, temporary, colors)
-                if (sending) {
-                    Text(
-                        "Thinking…",
-                        color = colors.textTertiary,
-                        fontSize = 14.sp,
-                        fontFamily = GeneFontFamily,
-                        modifier = Modifier.padding(vertical = 10.dp)
-                    )
+            if (messages.isEmpty() && !sending) {
+                item {
+                    Spacer(Modifier.height(40.dp))
                 }
             }
-            items(messages, key = { it.id }) { message ->
+
+            items(messages.size) { index ->
+                val message = messages[index]
+                val prev = messages.getOrNull(index - 1)
+                val next = messages.getOrNull(index + 1)
+                val showStamp = prev == null || !sameMinuteBucket(prev.createdAt, message.createdAt)
+                val sameSenderAsPrev = prev != null && prev.role == message.role && !showStamp
+                val sameSenderAsNext = next != null && next.role == message.role &&
+                    sameMinuteBucket(message.createdAt, next.createdAt)
+
+                if (showStamp) {
+                    Text(
+                        text = formatChatTimestamp(message.createdAt),
+                        color = colors.textTertiary,
+                        fontSize = 13.sp,
+                        fontFamily = GeneFontFamily,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = if (index == 0) 4.dp else 18.dp, bottom = 14.dp),
+                        textAlign = TextAlign.Center
+                    )
+                }
+
                 ChatBubble(
                     message = message,
                     memoryMap = memoryMap,
                     expanded = expandedMessageId == message.id,
                     colors = colors,
+                    tightTop = sameSenderAsPrev,
+                    tightBottom = sameSenderAsNext,
                     onToggleReferences = {
                         expandedMessageId = if (expandedMessageId == message.id) null else message.id
                     }
                 )
             }
-            item { Spacer(Modifier.height(20.dp)) }
+
+            if (sending) {
+                item {
+                    Text(
+                        "…",
+                        color = colors.textTertiary,
+                        fontSize = 22.sp,
+                        fontFamily = GeneFontFamily,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp)
+                    )
+                }
+            }
         }
 
-        // Glass top bar — no opaque scrim (lets Haze blur read through)
-        Column(
+        // Transparent chrome row — only the buttons themselves are opaque.
+        // Fades are drawn on the list (chatEdgeFades), under this row, into the status bar.
+        Row(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
                 .statusBarsPadding()
-                .padding(horizontal = GeneSpace.sm, vertical = 6.dp)
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            GrokBackButton(onClick = onBack, colors = colors)
+
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                modifier = Modifier
+                    .weight(1f)
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                GeneGlassIconButton(
+                GrokChatTab(
+                    label = person.name.lowercase(),
+                    selected = true,
                     colors = colors,
-                    hazeState = hazeState,
-                    onClick = onBack,
-                    contentDescription = "Back to person"
-                ) {
-                    Icon(Icons.Outlined.ArrowBack, null, tint = colors.textPrimary, modifier = Modifier.size(18.dp))
-                }
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(horizontal = 4.dp),
-                    verticalArrangement = Arrangement.spacedBy(1.dp)
-                ) {
-                    Text(
-                        if (mode == CHAT_ASK) "Ask about ${person.name}" else "Talk with ${person.name}",
-                        color = colors.textPrimary,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        fontFamily = GeneFontFamily,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        if (temporary) "Temporary chat" else sessionTitle,
-                        color = colors.textSecondary,
-                        fontSize = 12.sp,
-                        fontFamily = GeneFontFamily,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                if (savedSessionId == null) {
-                    GeneGlassIconButton(
+                    blob = blob,
+                    onClick = onOpenProfile
+                )
+                sessions.filter { it.id != savedSessionId }.take(6).forEach { s ->
+                    GrokChatTab(
+                        label = s.title.ifBlank { "chat" }.take(16).lowercase(),
+                        selected = false,
                         colors = colors,
-                        hazeState = hazeState,
-                        onClick = {
-                            temporary = !temporary
-                            sessionTitle = if (temporary) "Temporary chat" else "New conversation"
-                        },
-                        contentDescription = if (temporary) "Temporary chat enabled" else "Make temporary"
-                    ) {
-                        Icon(
-                            if (temporary) Icons.Outlined.VisibilityOff else Icons.Outlined.BookmarkBorder,
-                            null,
-                            tint = if (temporary) colors.accent else colors.textPrimary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                } else {
-                    Box {
-                        GeneGlassIconButton(
-                            colors = colors,
-                            hazeState = hazeState,
-                            onClick = { menuOpen = true },
-                            contentDescription = "Session actions"
-                        ) {
-                            Icon(Icons.Outlined.MoreHoriz, null, tint = colors.textPrimary, modifier = Modifier.size(18.dp))
-                        }
-                        GeneGlassDropdownMenu(
-                            expanded = menuOpen,
-                            onDismissRequest = { menuOpen = false },
-                            colors = colors,
-                            hazeState = hazeState
-                        ) {
-                            val itemColors = geneGlassMenuItemColors(colors)
-                            DropdownMenuItem(
-                                text = { Text(if (favorite) "Unfavorite" else "Favorite") },
-                                leadingIcon = { Icon(if (favorite) Icons.Outlined.Star else Icons.Outlined.StarBorder, null) },
-                                colors = itemColors,
-                                onClick = { favorite = !favorite; db.setSessionFavorite(savedSessionId!!, favorite); menuOpen = false }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Rename") },
-                                leadingIcon = { Icon(Icons.Outlined.Edit, null) },
-                                colors = itemColors,
-                                onClick = { menuOpen = false; renameOpen = true }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Delete") },
-                                leadingIcon = { Icon(Icons.Outlined.DeleteOutline, null) },
-                                colors = itemColors,
-                                onClick = { db.deleteSession(savedSessionId!!); menuOpen = false; onBack() }
-                            )
-                        }
-                    }
+                        blob = null,
+                        onClick = { onSwitchSession(s.id) }
+                    )
                 }
+            }
+
+            GrokCircleButton(
+                onClick = onOpenMemories,
+                colors = colors,
+                size = GrokChromeBtnSize,
+                contentDescription = "Memories"
+            ) {
+                GeneBrainGlyph(tint = colors.textPrimary)
             }
         }
 
-        // Composer — liquid glass; no solid scrim so blur reads through message list
-        GeneGlassInputBar(
-            colors = colors,
-            hazeState = hazeState,
-            value = draft,
-            onValueChange = { draft = it },
-            placeholder = "Say something",
-            enabled = !sending,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .imePadding()
-                .navigationBarsPadding()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-            leading = {
-                GeneBarAction(
-                    onClick = { startVoice() },
-                    enabled = !sending,
-                    muted = !listening,
-                    colors = colors,
-                    contentDescription = if (listening) "Listening" else "Voice input"
-                ) {
-                    Icon(
-                        Icons.Outlined.KeyboardVoice,
-                        contentDescription = null,
-                        tint = if (listening) colors.accent else colors.textSecondary,
-                        modifier = Modifier.size(20.dp)
-                    )
+        // Bottom composer — + | expandable pill
+        run {
+            val showScrollDown = listState.canScrollForward
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .imePadding()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 12.dp, vertical = 10.dp)
+            ) {
+                if (showScrollDown) {
+                    Box(Modifier.fillMaxWidth()) {
+                        GrokCircleButton(
+                            onClick = {
+                                scope.launch {
+                                    listState.animateScrollToItem(messages.size.coerceAtLeast(0))
+                                }
+                            },
+                            colors = colors,
+                            size = GrokChromeBtnSize,
+                            modifier = Modifier.align(Alignment.CenterEnd)
+                        ) {
+                            Icon(
+                                Icons.Outlined.KeyboardArrowDown,
+                                null,
+                                tint = colors.textPrimary,
+                                modifier = Modifier.size(GrokChromeIconSize)
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
                 }
-            },
-            trailing = {
-                val canSend = draft.text.isNotBlank() && !sending
-                GeneBarAction(
-                    onClick = { send() },
-                    enabled = canSend,
-                    filled = true,
-                    colors = colors,
-                    contentDescription = "Send"
-                ) {
-                    Icon(
-                        Icons.Outlined.Send,
-                        contentDescription = null,
-                        tint = if (canSend) colors.onPillActive else colors.textTertiary,
-                        modifier = Modifier.size(17.dp)
+
+                if (voice.recording || voice.busy) {
+                    VoiceRecordingBar(
+                        elapsedMs = voice.elapsedMs,
+                        amplitudes = voice.amplitudes.toList(),
+                        colors = colors,
+                        onStop = { discardVoice() },
+                        onSend = { sendVoice() }
+                    )
+                } else {
+                    ChatExpandableComposer(
+                        value = draft,
+                        onValueChange = { draft = it },
+                        placeholder = "Ask ${person.name.lowercase()}",
+                        colors = colors,
+                        enabled = true,
+                        sending = sending,
+                        listening = false,
+                        onSend = { send() },
+                        onVoice = { startVoice() },
+                        leading = {
+                            GrokCircleButton(
+                                onClick = { onSwitchSession(null) },
+                                colors = colors,
+                                size = GrokChromeBtnSize,
+                                contentDescription = "New chat"
+                            ) {
+                                Icon(
+                                    Icons.Outlined.Add,
+                                    null,
+                                    tint = colors.textPrimary,
+                                    modifier = Modifier.size(GrokChromeIconSize)
+                                )
+                            }
+                        }
                     )
                 }
             }
-        )
+        }
     }
 
     if (renameOpen) {
@@ -413,100 +422,124 @@ fun ChatScreen(
                     .padding(bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                Text("Rename chat", color = colors.textPrimary, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, fontFamily = GeneFontFamily)
-                SoftPillField(
+                Text("Rename", color = colors.textPrimary, fontSize = 18.sp, fontFamily = GeneFontFamily)
+                BasicTextField(
                     value = renameText,
                     onValueChange = { renameText = it },
-                    colors = colors,
-                    singleLine = true
+                    textStyle = TextStyle(color = colors.textPrimary, fontSize = 17.sp, fontFamily = GeneFontFamily),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(GeneRadius.md))
+                        .background(colors.input)
+                        .padding(16.dp)
                 )
-                Button(
-                    onClick = {
-                        if (renameText.isNotBlank()) {
-                            db.updateSessionTitle(savedSessionId!!, renameText)
-                            sessionTitle = renameText.take(60)
-                            renameOpen = false
+                Text(
+                    "Save",
+                    color = colors.accent,
+                    fontSize = 17.sp,
+                    fontFamily = GeneFontFamily,
+                    modifier = Modifier
+                        .clickable {
+                            if (renameText.isNotBlank() && savedSessionId != null) {
+                                db.updateSessionTitle(savedSessionId!!, renameText)
+                                sessionTitle = renameText.take(60)
+                                renameOpen = false
+                                sessionTick++
+                            }
                         }
-                    },
-                    enabled = renameText.isNotBlank(),
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.buttonColors(containerColor = colors.accent, contentColor = colors.onPillActive),
-                    shape = RoundedCornerShape(GeneRadius.sm)
-                ) {
-                    Text("Save name")
-                }
+                        .padding(vertical = 8.dp)
+                )
             }
         }
     }
 }
 
 @Composable
-fun AskPersonaContext(
-    person: Person,
-    summary: String?,
-    traits: List<String>,
-    colors: GeneColors
+fun ChatBubble(
+    message: ChatMessage,
+    memoryMap: Map<Long, Interaction>,
+    expanded: Boolean,
+    onToggleReferences: () -> Unit,
+    colors: GeneColors = rememberGeneColors(MaterialTheme.colorScheme.background.luminance() < 0.5f),
+    tightTop: Boolean = false,
+    tightBottom: Boolean = false
 ) {
-    val cardShape = RoundedCornerShape(GeneRadius.lg)
-    val traitShape = RoundedCornerShape(GeneRadius.sm)
+    val isUser = message.role == ROLE_USER
+    var lineCount by remember(message.id, message.body) { mutableStateOf(1) }
+    val bubbleShape = chatBubbleShape(lineCount)
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(bottom = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(GeneSpace.sm)
+            .padding(
+                top = if (tightTop) 4.dp else 10.dp,
+                bottom = if (tightBottom) 0.dp else 2.dp
+            ),
+        horizontalAlignment = if (isUser) Alignment.End else Alignment.Start
     ) {
-        if (!summary.isNullOrBlank()) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(cardShape)
-                    .background(colors.pastel(0).copy(alpha = 0.85f))
-                    .border(0.5.dp, colors.border.copy(alpha = 0.6f), cardShape)
-                    .padding(GeneSpace.md),
-                verticalArrangement = Arrangement.spacedBy(GeneSpace.xs)
-            ) {
-                Text(
-                    text = if (person.isSelf) "About you" else "About ${person.name}",
-                    color = colors.textSecondary,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium,
-                    fontFamily = GeneFontFamily
+        Box(
+            modifier = Modifier
+                .widthIn(max = 300.dp)
+                .clip(bubbleShape)
+                .background(if (isUser) colors.bubbleUser else colors.bubbleAi)
+                .then(
+                    if (!isUser) Modifier.border(1.dp, colors.controlBorder, bubbleShape)
+                    else Modifier
                 )
-                Text(
-                    text = summary,
-                    color = colors.textPrimary,
-                    fontSize = 14.sp,
-                    lineHeight = 21.sp,
-                    fontFamily = GeneFontFamily
-                )
-            }
-        }
-        if (traits.isNotEmpty()) {
+                .padding(horizontal = 16.dp, vertical = 12.dp)
+        ) {
             Text(
-                text = "Traits",
-                color = colors.textSecondary,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Medium,
-                fontFamily = GeneFontFamily
+                message.body,
+                color = colors.textPrimary,
+                fontSize = 17.sp,
+                lineHeight = 24.sp,
+                fontFamily = GeneFontFamily,
+                onTextLayout = { lineCount = it.lineCount.coerceAtLeast(1) }
             )
-            Row(
+        }
+        if (!isUser && message.confidence != null) {
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "${message.confidence}%",
+                color = colors.textTertiary,
+                fontSize = 12.sp,
+                fontFamily = GeneFontFamily,
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(GeneSpace.xs)
-            ) {
-                traits.forEachIndexed { index, trait ->
-                    Text(
-                        text = trait,
-                        color = colors.textPrimary,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium,
-                        fontFamily = GeneFontFamily,
-                        modifier = Modifier
-                            .clip(traitShape)
-                            .background(colors.pastel(index + 1))
-                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                    .clickable(
+                        onClick = onToggleReferences,
+                        indication = null,
+                        interactionSource = remember { MutableInteractionSource() }
                     )
+                    .padding(horizontal = 4.dp)
+            )
+            if (expanded) {
+                Spacer(Modifier.height(6.dp))
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(ChatBubbleMultiLineShape)
+                        .background(colors.surface)
+                        .border(1.dp, colors.controlBorder, ChatBubbleMultiLineShape)
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    if (message.referenceIds.isEmpty()) {
+                        Text(
+                            "No memory used",
+                            color = colors.textSecondary,
+                            fontSize = 14.sp,
+                            fontFamily = GeneFontFamily
+                        )
+                    } else {
+                        message.referenceIds.mapNotNull { memoryMap[it] }.forEach { memory ->
+                            Text(
+                                memory.body.take(160),
+                                color = colors.textSecondary,
+                                fontSize = 14.sp,
+                                lineHeight = 20.sp,
+                                fontFamily = GeneFontFamily
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -525,17 +558,10 @@ fun ChatWelcome(name: String, mode: String, temporary: Boolean, colors: GeneColo
             if (mode == CHAT_ASK) "Ask about $name" else "Talk with $name",
             color = colors.textPrimary,
             fontSize = 22.sp,
-            fontWeight = FontWeight.SemiBold,
             fontFamily = GeneFontFamily
         )
         Text(
-            if (mode == CHAT_ASK) {
-                "Ask for a read on patterns, choices, or what may happen next."
-            } else if (temporary) {
-                "This chat disappears when you leave. Say whatever is on your mind."
-            } else {
-                "This conversation is saved with the person. Speak naturally and keep the thread."
-            },
+            if (temporary) "This chat disappears when you leave." else "Speak naturally.",
             color = colors.textSecondary,
             fontSize = 15.sp,
             lineHeight = 22.sp,
@@ -545,130 +571,49 @@ fun ChatWelcome(name: String, mode: String, temporary: Boolean, colors: GeneColo
 }
 
 @Composable
-fun ChatBubble(
-    message: ChatMessage,
-    memoryMap: Map<Long, Interaction>,
-    expanded: Boolean,
-    onToggleReferences: () -> Unit,
-    colors: GeneColors = rememberGeneColors(MaterialTheme.colorScheme.background.luminance() < 0.5f)
+fun AskPersonaContext(
+    person: Person,
+    summary: String?,
+    traits: List<String>,
+    colors: GeneColors
 ) {
-    val isUser = message.role == ROLE_USER
+    if (summary.isNullOrBlank() && traits.isEmpty()) return
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 6.dp),
-        horizontalAlignment = Alignment.Start
+            .padding(bottom = 8.dp)
+            .clip(BubbleShape)
+            .background(colors.surface)
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        if (isUser) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(GeneRadius.md))
-                    .background(colors.pill)
-                    .padding(horizontal = 14.dp, vertical = 12.dp)
-            ) {
-                Text(
-                    message.body,
-                    color = colors.textPrimary,
-                    fontSize = 15.sp,
-                    lineHeight = 22.sp,
-                    fontFamily = GeneFontFamily
-                )
-            }
-        } else {
-            HorizontalDivider(
-                color = colors.divider.copy(alpha = 0.7f),
-                thickness = 0.5.dp,
-                modifier = Modifier.padding(bottom = 12.dp)
-            )
-            Text(
-                message.body,
-                color = colors.textPrimary,
-                fontSize = 15.sp,
-                lineHeight = 23.sp,
-                fontFamily = GeneFontFamily
-            )
-            if (message.confidence != null) {
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    "${confidenceLabel(message.confidence)} · ${message.confidence}% · ${if (message.referenceIds.isEmpty()) "No references" else "References"}",
-                    color = colors.accent,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium,
-                    fontFamily = GeneFontFamily,
-                    modifier = Modifier.clickable(onClick = onToggleReferences)
-                )
-                if (expanded) {
-                    Spacer(Modifier.height(10.dp))
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(GeneRadius.sm))
-                            .background(colors.pill)
-                            .padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        if (message.referenceIds.isEmpty()) {
-                            Text(
-                                "No saved memory was used for this reply.",
-                                color = colors.textSecondary,
-                                fontSize = 13.sp,
-                                fontFamily = GeneFontFamily
-                            )
-                        } else {
-                            Text(
-                                "References used",
-                                color = colors.textPrimary,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Medium,
-                                fontFamily = GeneFontFamily
-                            )
-                            message.referenceIds.mapNotNull { memoryMap[it] }.forEach { memory ->
-                                Text(
-                                    "· ${memory.body.take(180)}",
-                                    color = colors.textSecondary,
-                                    fontSize = 13.sp,
-                                    lineHeight = 18.sp,
-                                    fontFamily = GeneFontFamily
-                                )
-                            }
-                        }
-                    }
-                }
-            }
+        if (!summary.isNullOrBlank()) {
+            Text(summary, color = colors.textPrimary, fontSize = 15.sp, lineHeight = 22.sp, fontFamily = GeneFontFamily)
         }
     }
 }
 
-@Composable
-private fun SoftPillField(
-    value: String,
-    onValueChange: (String) -> Unit,
-    colors: GeneColors,
-    singleLine: Boolean = false,
-    label: String? = null,
-    visualTransformation: androidx.compose.ui.text.input.VisualTransformation = androidx.compose.ui.text.input.VisualTransformation.None
-) {
-    OutlinedTextField(
-        value = value,
-        onValueChange = onValueChange,
-        label = label?.let { { Text(it, color = colors.textSecondary) } },
-        singleLine = singleLine,
-        visualTransformation = visualTransformation,
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(GeneRadius.sm),
-        colors = OutlinedTextFieldDefaults.colors(
-            focusedBorderColor = Color.Transparent,
-            unfocusedBorderColor = Color.Transparent,
-            focusedContainerColor = colors.pill,
-            unfocusedContainerColor = colors.pill,
-            focusedTextColor = colors.textPrimary,
-            unfocusedTextColor = colors.textPrimary,
-            cursorColor = colors.accent,
-            focusedLabelColor = colors.textSecondary,
-            unfocusedLabelColor = colors.textTertiary
-        )
-    )
+internal fun sameMinuteBucket(a: Long, b: Long): Boolean {
+    val ca = Calendar.getInstance().apply { timeInMillis = a }
+    val cb = Calendar.getInstance().apply { timeInMillis = b }
+    return ca.get(Calendar.YEAR) == cb.get(Calendar.YEAR) &&
+        ca.get(Calendar.DAY_OF_YEAR) == cb.get(Calendar.DAY_OF_YEAR) &&
+        ca.get(Calendar.HOUR_OF_DAY) == cb.get(Calendar.HOUR_OF_DAY) &&
+        ca.get(Calendar.MINUTE) / 5 == cb.get(Calendar.MINUTE) / 5
+}
+
+internal fun formatChatTimestamp(ms: Long): String {
+    val then = Calendar.getInstance().apply { timeInMillis = ms }
+    val now = Calendar.getInstance()
+    val timePart = SimpleDateFormat("h:mm a", Locale.US).format(Date(ms))
+    val sameDay = then.get(Calendar.YEAR) == now.get(Calendar.YEAR) &&
+        then.get(Calendar.DAY_OF_YEAR) == now.get(Calendar.DAY_OF_YEAR)
+    if (sameDay) return "Today $timePart"
+    now.add(Calendar.DAY_OF_YEAR, -1)
+    val yesterday = then.get(Calendar.YEAR) == now.get(Calendar.YEAR) &&
+        then.get(Calendar.DAY_OF_YEAR) == now.get(Calendar.DAY_OF_YEAR)
+    if (yesterday) return "Yesterday $timePart"
+    return SimpleDateFormat("MMM d h:mm a", Locale.US).format(Date(ms))
 }
 
 fun confidenceLabel(value: Int): String = when {

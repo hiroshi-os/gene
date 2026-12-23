@@ -5,53 +5,86 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 
-// ─── Core Gene (kept for compatibility) ───────────────────────────────────────
-val GeneBlack = Color(0xFF191919)
-val GeneWhite = Color(0xFFF7F6F3)
-val GeneGray = Color(0xFF787774)
-val GeneMutedGray = Color(0xFF9B9A97)
-val GeneDarkOutline = Color(0xFF37352F)
-val GeneLightOutline = Color(0xFFE3E2E0)
+// ─── Legacy aliases (compat) ──────────────────────────────────────────────────
+val GeneBlack = Color(0xFF000000)
+val GeneWhite = Color(0xFFFFFFFF)
+val GeneGray = Color(0xFF8E8E93)
+val GeneMutedGray = Color(0xFF636366)
+val GeneDarkOutline = Color(0xFF2C2C2E)
+val GeneLightOutline = Color(0xFFE5E5EA)
 
-// ─── Notion Design System — Light ─────────────────────────────────────────────
-val NotionLightBg = Color(0xFFF7F6F3)
-val NotionLightSurface = Color(0xFFFFFFFF)
-val NotionLightElevated = Color(0xFFFFFFFF)
+// ─── Grokbot Design System — Dark (matched to screenshots) ───────────────────
+val GrokBg = Color(0xFF121212)
+/** Controls / surfaces — tiny bump vs pure #1C for contrast on bg. */
+val GrokSurface = Color(0xFF202020)
+val GrokElevated = Color(0xFF323232)
+val GrokBubbleAi = Color(0xFF202020)
+val GrokBubbleUser = Color(0xFF4A4A4A)
+val GrokInput = Color(0xFF202020)
+val GrokControl = Color(0xFF202020)
+val GrokControlBorder = Color(0xFF343434)
+val GrokTextPrimary = Color(0xFFFFFFFF)
+val GrokTextSecondary = Color(0xFF8A8A8A)
+val GrokTextTertiary = Color(0xFF6B6B6B)
+val GrokDivider = Color(0xFF343434)
+val GrokAccent = Color(0xFF3388FF)
+val GrokDanger = Color(0xFFE07070)
+val GrokToggleTrackOn = Color(0xFFFFFFFF)
+val GrokToggleThumbOn = Color(0xFF000000)
+val GrokToggleTrackOff = Color(0xFF3A3A3C)
+val GrokToggleThumbOff = Color(0xFFFFFFFF)
+val GrokTabActive = Color(0xFF202020)
+val GrokTabInactive = Color(0xFF202020)
+
+// ─── Light variant (same language, inverted) ──────────────────────────────────
+val GrokLightBg = Color(0xFFF2F2F7)
+val GrokLightSurface = Color(0xFFFFFFFF)
+val GrokLightElevated = Color(0xFFE5E5EA)
+val GrokLightBubbleAi = Color(0xFFE5E5EA)
+val GrokLightBubbleUser = Color(0xFFD1D1D6)
+val GrokLightInput = Color(0xFFE5E5EA)
+val GrokLightControl = Color(0xFFE5E5EA)
+val GrokLightTextPrimary = Color(0xFF000000)
+val GrokLightTextSecondary = Color(0xFF8E8E93)
+val GrokLightTextTertiary = Color(0xFFAEAEB2)
+val GrokLightDivider = Color(0xFFE5E5EA)
+
+// Notion aliases kept so older call sites still compile
+val NotionLightBg = GrokLightBg
+val NotionLightSurface = GrokLightSurface
+val NotionLightElevated = GrokLightElevated
 val NotionLightFrosted = Color(0xE8FFFFFF)
-val NotionLightPill = Color(0x0F37352F)
-val NotionLightPillActive = Color(0xFF37352F)
-val NotionLightAvatar = Color(0xFFE9E9E7)
-val NotionLightTextPrimary = Color(0xFF37352F)
-val NotionLightTextSecondary = Color(0xFF787774)
-val NotionLightTextTertiary = Color(0xFF9B9A97)
-val NotionLightDivider = Color(0xFFE3E2E0)
-val NotionLightBorder = Color(0xFFE9E9E7)
-val NotionLightHover = Color(0x0A37352F)
+val NotionLightPill = Color(0x14000000)
+val NotionLightPillActive = Color(0xFF000000)
+val NotionLightAvatar = Color(0xFFE5E5EA)
+val NotionLightTextPrimary = GrokLightTextPrimary
+val NotionLightTextSecondary = GrokLightTextSecondary
+val NotionLightTextTertiary = GrokLightTextTertiary
+val NotionLightDivider = GrokLightDivider
+val NotionLightBorder = GrokLightDivider
+val NotionLightHover = Color(0x0A000000)
 val NotionLightShadow = Color(0x1A000000)
 
-// ─── Notion Design System — Dark ──────────────────────────────────────────────
-val NotionDarkBg = Color(0xFF191919)
-val NotionDarkSurface = Color(0xFF202020)
-val NotionDarkElevated = Color(0xFF2A2A2A)
-val NotionDarkFrosted = Color(0xE8202020)
+val NotionDarkBg = GrokBg
+val NotionDarkSurface = GrokSurface
+val NotionDarkElevated = GrokElevated
+val NotionDarkFrosted = Color(0xE81C1C1E)
 val NotionDarkPill = Color(0x14FFFFFF)
-val NotionDarkPillActive = Color(0xFFECEBEA)
-val NotionDarkAvatar = Color(0xFF2F2F2F)
-val NotionDarkTextPrimary = Color(0xFFECEBEA)
-val NotionDarkTextSecondary = Color(0xFF9B9A97)
-val NotionDarkTextTertiary = Color(0xFF6F6E6B)
-val NotionDarkDivider = Color(0xFF2F2F2F)
-val NotionDarkBorder = Color(0xFF373737)
+val NotionDarkPillActive = Color(0xFFFFFFFF)
+val NotionDarkAvatar = GrokElevated
+val NotionDarkTextPrimary = GrokTextPrimary
+val NotionDarkTextSecondary = GrokTextSecondary
+val NotionDarkTextTertiary = GrokTextTertiary
+val NotionDarkDivider = GrokDivider
+val NotionDarkBorder = GrokDivider
 val NotionDarkHover = Color(0x14FFFFFF)
 val NotionDarkShadow = Color(0x66000000)
 
-// Accent (Notion link / interactive blue)
-val NotionBlue = Color(0xFF2383E2)
-val NotionBlueDark = Color(0xFF529CCA)
-val NotionRed = Color(0xFFE03E3E)
-val NotionRedDark = Color(0xFFFF7369)
+val NotionBlue = GrokAccent
+val NotionBlueDark = GrokAccent
+val NotionRed = GrokDanger
+val NotionRedDark = GrokDanger
 
-// Soft pastel covers for Recents cards (Notion-like)
 val NotionPastelYellow = Color(0xFFFBF3DB)
 val NotionPastelPink = Color(0xFFF5E0E9)
 val NotionPastelPurple = Color(0xFFE8DEEE)
@@ -77,6 +110,22 @@ private val DarkPastels = listOf(
     NotionPastelBlueDark, NotionPastelGreenDark, NotionPastelOrangeDark, NotionPastelGrayDark
 )
 
+/** Blob mark colors from Grokbot character picker. */
+val BlobPalette = listOf(
+    Color(0xFFFFFFFF),
+    Color(0xFF8B5A2B),
+    Color(0xFFE53935),
+    Color(0xFFFF8A00),
+    Color(0xFFFFD60A),
+    Color(0xFF34C759),
+    Color(0xFF00C7BE),
+    Color(0xFF007AFF),
+    Color(0xFFAF52DE),
+    Color(0xFFFF2D55),
+    Color(0xFF8E8E93),
+    Color(0xFF636366),
+)
+
 @Immutable
 data class GeneColors(
     val dark: Boolean,
@@ -97,6 +146,11 @@ data class GeneColors(
     val accent: Color,
     val danger: Color,
     val onPillActive: Color,
+    val bubbleAi: Color = surface,
+    val bubbleUser: Color = elevated,
+    val input: Color = elevated,
+    val control: Color = elevated,
+    val controlBorder: Color = divider,
 ) {
     fun pastel(index: Int): Color {
         val list = if (dark) DarkPastels else LightPastels
@@ -107,44 +161,54 @@ data class GeneColors(
 fun geneColors(dark: Boolean): GeneColors = if (dark) {
     GeneColors(
         dark = true,
-        bg = NotionDarkBg,
-        surface = NotionDarkSurface,
-        elevated = NotionDarkElevated,
+        bg = GrokBg,
+        surface = GrokSurface,
+        elevated = GrokElevated,
         frosted = NotionDarkFrosted,
         pill = NotionDarkPill,
         pillActive = NotionDarkPillActive,
         avatar = NotionDarkAvatar,
-        textPrimary = NotionDarkTextPrimary,
-        textSecondary = NotionDarkTextSecondary,
-        textTertiary = NotionDarkTextTertiary,
-        divider = NotionDarkDivider,
-        border = NotionDarkBorder,
+        textPrimary = GrokTextPrimary,
+        textSecondary = GrokTextSecondary,
+        textTertiary = GrokTextTertiary,
+        divider = GrokDivider,
+        border = GrokControlBorder,
         hover = NotionDarkHover,
         shadow = NotionDarkShadow,
-        accent = NotionBlueDark,
-        danger = NotionRedDark,
-        onPillActive = NotionDarkBg,
+        accent = GrokAccent,
+        danger = GrokDanger,
+        onPillActive = Color(0xFF121212),
+        bubbleAi = GrokBubbleAi,
+        bubbleUser = GrokBubbleUser,
+        input = GrokInput,
+        control = GrokControl,
+        controlBorder = GrokControlBorder,
     )
 } else {
     GeneColors(
         dark = false,
-        bg = NotionLightBg,
-        surface = NotionLightSurface,
-        elevated = NotionLightElevated,
+        bg = GrokLightBg,
+        surface = GrokLightSurface,
+        elevated = GrokLightElevated,
         frosted = NotionLightFrosted,
         pill = NotionLightPill,
         pillActive = NotionLightPillActive,
         avatar = NotionLightAvatar,
-        textPrimary = NotionLightTextPrimary,
-        textSecondary = NotionLightTextSecondary,
-        textTertiary = NotionLightTextTertiary,
-        divider = NotionLightDivider,
-        border = NotionLightBorder,
+        textPrimary = GrokLightTextPrimary,
+        textSecondary = GrokLightTextSecondary,
+        textTertiary = GrokLightTextTertiary,
+        divider = GrokLightDivider,
+        border = GrokLightDivider,
         hover = NotionLightHover,
         shadow = NotionLightShadow,
-        accent = NotionBlue,
-        danger = NotionRed,
+        accent = GrokAccent,
+        danger = GrokDanger,
         onPillActive = Color.White,
+        bubbleAi = GrokLightBubbleAi,
+        bubbleUser = GrokLightBubbleUser,
+        input = GrokLightInput,
+        control = GrokLightControl,
+        controlBorder = GrokLightDivider,
     )
 }
 

@@ -20,20 +20,22 @@ import com.tom7.gene.ui.calendar.CalendarScreen
 import com.tom7.gene.ui.chat.AllChatsScreen
 import com.tom7.gene.ui.chat.ChatScreen
 import com.tom7.gene.ui.chat.GroupChatScreen
+import com.tom7.gene.ui.chat.GroupDetailsScreen
+import com.tom7.gene.ui.chat.NewGroupChatScreen
 import com.tom7.gene.ui.graph.RelationshipGraphScreen
 import com.tom7.gene.ui.home.HomeScreen
-import com.tom7.gene.ui.memory.AllMemoriesScreen
+import com.tom7.gene.ui.memory.GroupMemoryScreen
 import com.tom7.gene.ui.memory.MemoryDetailScreen
+import com.tom7.gene.ui.memory.PersonMemoryScreen
 import com.tom7.gene.ui.navigation.AppScreen
 import com.tom7.gene.ui.navigation.CHAT_ASK
 import com.tom7.gene.ui.navigation.CHAT_TALK
+import com.tom7.gene.ui.person.CreateNewBotScreen
 import com.tom7.gene.ui.person.PersonScreen
 import com.tom7.gene.ui.search.GlobalSearchScreen
 import com.tom7.gene.ui.search.SearchScreen
 import com.tom7.gene.ui.settings.SettingsScreen
 import com.tom7.gene.ui.theme.GeneTheme
-import com.tom7.gene.ui.theme.NotionDarkBg
-import com.tom7.gene.ui.theme.NotionLightBg
 
 @Composable
 fun GeneApp(initialPersonId: Long = -1L, initialOpenCapture: Boolean = false) {
@@ -41,7 +43,13 @@ fun GeneApp(initialPersonId: Long = -1L, initialOpenCapture: Boolean = false) {
     val view = LocalView.current
     val prefs = remember { context.getSharedPreferences("gene_settings", Context.MODE_PRIVATE) }
     val db = remember { GeneDatabase(context.applicationContext) }
-    var dark by remember { mutableStateOf(prefs.getBoolean("dark_mode", false)) }
+    var dark by remember { mutableStateOf(prefs.getBoolean("dark_mode", true)) }
+    // Keep app on the Grokbot dark system by default; settings can still toggle
+    LaunchedEffect(Unit) {
+        if (!prefs.contains("dark_mode")) {
+            prefs.edit().putBoolean("dark_mode", true).apply()
+        }
+    }
     var screen by remember {
         mutableStateOf<AppScreen>(
             if (initialPersonId > 0) AppScreen.PersonDetail(initialPersonId, openCapture = initialOpenCapture)
@@ -52,11 +60,6 @@ fun GeneApp(initialPersonId: Long = -1L, initialOpenCapture: Boolean = false) {
     var homeTab by remember { mutableIntStateOf(0) }
     val people = remember(refresh) { db.people() }
     LaunchedEffect(Unit) { db.getOrCreateSelf() }
-    val toggleDark = {
-        val next = !dark
-        dark = next
-        prefs.edit().putBoolean("dark_mode", next).apply()
-    }
 
     LaunchedEffect(screen) {
         val detail = screen as? AppScreen.PersonDetail
@@ -69,24 +72,38 @@ fun GeneApp(initialPersonId: Long = -1L, initialOpenCapture: Boolean = false) {
 
     SideEffect {
         val window = (view.context as Activity).window
-        val bar = if (dark) NotionDarkBg else NotionLightBg
-        window.statusBarColor = bar.toArgb()
-        window.navigationBarColor = bar.toArgb()
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        window.statusBarColor = android.graphics.Color.TRANSPARENT
+        window.navigationBarColor = android.graphics.Color.TRANSPARENT
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+            window.isStatusBarContrastEnforced = false
+            window.isNavigationBarContrastEnforced = false
+        }
         WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = !dark
         WindowCompat.getInsetsController(window, view).isAppearanceLightNavigationBars = !dark
     }
 
     BackHandler(enabled = screen != AppScreen.Home) {
         screen = when (val current = screen) {
-            is AppScreen.Chat -> AppScreen.PersonDetail(current.personId)
+            is AppScreen.Chat -> AppScreen.Home
             is AppScreen.GroupChat -> AppScreen.Home
+            is AppScreen.GroupDetails -> AppScreen.GroupChat(current.sessionId)
+            is AppScreen.GroupMemories -> AppScreen.GroupChat(current.sessionId)
+            AppScreen.NewGroupChat, AppScreen.CreateNewBot -> AppScreen.Home
             is AppScreen.RelationshipGraph ->
                 current.selectedPersonId?.let { AppScreen.PersonDetail(it) } ?: AppScreen.Home
             is AppScreen.Search -> AppScreen.PersonDetail(current.personId)
             is AppScreen.AllChats -> AppScreen.PersonDetail(current.personId)
             is AppScreen.Calendar -> AppScreen.PersonDetail(current.personId)
-            is AppScreen.AllMemories -> AppScreen.PersonDetail(current.personId)
-            is AppScreen.MemoryDetail -> AppScreen.PersonDetail(current.personId)
+            is AppScreen.AllMemories ->
+                if (current.openedFromChat) {
+                    AppScreen.Chat(current.personId, current.returnChatSessionId, current.returnChatMode)
+                } else {
+                    AppScreen.PersonDetail(current.personId)
+                }
+            is AppScreen.MemoryDetail ->
+                current.returnGroupSessionId?.let { AppScreen.GroupMemories(it) }
+                    ?: AppScreen.Home
             AppScreen.GlobalSearch, is AppScreen.PersonDetail, AppScreen.Settings -> AppScreen.Home
             AppScreen.Home -> AppScreen.Home
         }
@@ -99,18 +116,16 @@ fun GeneApp(initialPersonId: Long = -1L, initialOpenCapture: Boolean = false) {
                 dark = dark,
                 selectedTab = homeTab,
                 onTabSelected = { homeTab = it },
-                onPerson = { screen = AppScreen.PersonDetail(it) },
+                onPerson = { personId ->
+                    screen = AppScreen.PersonDetail(personId)
+                },
                 onSettings = { screen = AppScreen.Settings },
                 onSearch = { screen = AppScreen.GlobalSearch },
                 onSelf = {
                     val self = db.getOrCreateSelf()
-                    screen = AppScreen.PersonDetail(self.id)
+                    screen = AppScreen.Chat(self.id, null, CHAT_TALK)
                 },
-                onPersonCreated = { name, note ->
-                    val id = db.addPerson(name, note)
-                    refresh++
-                    screen = AppScreen.PersonDetail(id, openCapture = true)
-                },
+                onCreateNewBot = { screen = AppScreen.CreateNewBot },
                 onRefresh = { refresh++ },
                 onOpenChat = { personId, sessionId ->
                     val session = sessionId?.let { db.session(it) }
@@ -133,9 +148,10 @@ fun GeneApp(initialPersonId: Long = -1L, initialOpenCapture: Boolean = false) {
                         screen = AppScreen.GroupChat(id)
                     }
                 },
+                onCreateGroupChat = { screen = AppScreen.NewGroupChat },
                 onOpenGraph = { screen = AppScreen.RelationshipGraph() },
                 onCapturePerson = { personId ->
-                    screen = AppScreen.PersonDetail(personId, openCapture = true)
+                    screen = AppScreen.Chat(personId, null, CHAT_TALK)
                 },
                 onAskPerson = { personId ->
                     screen = AppScreen.Chat(personId, null, CHAT_ASK)
@@ -227,11 +243,21 @@ fun GeneApp(initialPersonId: Long = -1L, initialOpenCapture: Boolean = false) {
                 if (person == null) {
                     screen = AppScreen.Home
                 } else {
-                    AllMemoriesScreen(
+                    val memories = db.interactions(person.id)
+                    PersonMemoryScreen(
                         person = person,
+                        memories = memories,
                         db = db,
-                        onBack = { screen = AppScreen.PersonDetail(person.id) },
-                        onOpenMemory = { screen = AppScreen.MemoryDetail(person.id, it) }
+                        onBack = {
+                            refresh++
+                            screen = if (current.openedFromChat) {
+                                AppScreen.Chat(person.id, current.returnChatSessionId, current.returnChatMode)
+                            } else {
+                                AppScreen.PersonDetail(person.id)
+                            }
+                        },
+                        onOpenMemory = { screen = AppScreen.MemoryDetail(person.id, it) },
+                        onChanged = { refresh++ }
                     )
                 }
             }
@@ -245,7 +271,10 @@ fun GeneApp(initialPersonId: Long = -1L, initialOpenCapture: Boolean = false) {
                         memory = memory,
                         person = person,
                         db = db,
-                        onBack = { screen = AppScreen.PersonDetail(person.id) }
+                        onBack = {
+                            screen = current.returnGroupSessionId?.let { AppScreen.GroupMemories(it) }
+                                ?: AppScreen.PersonDetail(person.id)
+                        }
                     )
                 }
             }
@@ -263,7 +292,27 @@ fun GeneApp(initialPersonId: Long = -1L, initialOpenCapture: Boolean = false) {
                         mode = session?.mode ?: current.mode,
                         db = db,
                         context = context,
-                        onBack = { screen = AppScreen.PersonDetail(person.id) }
+                        onBack = {
+                            refresh++
+                            screen = AppScreen.Home
+                        },
+                        onSwitchSession = { sid ->
+                            screen = AppScreen.Chat(person.id, sid, session?.mode ?: current.mode)
+                        },
+                        onOpenMemory = { memoryId ->
+                            screen = AppScreen.MemoryDetail(person.id, memoryId)
+                        },
+                        onOpenMemories = {
+                            screen = AppScreen.AllMemories(
+                                personId = person.id,
+                                returnChatSessionId = session?.id ?: current.sessionId,
+                                returnChatMode = session?.mode ?: current.mode,
+                                openedFromChat = true
+                            )
+                        },
+                        onOpenProfile = {
+                            screen = AppScreen.PersonDetail(person.id)
+                        }
                     )
                 }
             }
@@ -279,10 +328,73 @@ fun GeneApp(initialPersonId: Long = -1L, initialOpenCapture: Boolean = false) {
                         onBack = {
                             refresh++
                             screen = AppScreen.Home
+                        },
+                        onOpenDetails = {
+                            screen = AppScreen.GroupDetails(session.id)
+                        },
+                        onOpenMemories = {
+                            screen = AppScreen.GroupMemories(session.id)
                         }
                     )
                 }
             }
+            is AppScreen.GroupDetails -> {
+                val session = db.session(current.sessionId)
+                if (session == null || !session.isGroup) {
+                    screen = AppScreen.Home
+                } else {
+                    GroupDetailsScreen(
+                        session = session,
+                        db = db,
+                        onBack = { screen = AppScreen.GroupChat(session.id) },
+                        onOpenPerson = { screen = AppScreen.PersonDetail(it) },
+                        onDeleted = {
+                            refresh++
+                            screen = AppScreen.Home
+                        }
+                    )
+                }
+            }
+            is AppScreen.GroupMemories -> {
+                val session = db.session(current.sessionId)
+                if (session == null || !session.isGroup) {
+                    screen = AppScreen.Home
+                } else {
+                    val members = db.sessionMembers(session.id)
+                    GroupMemoryScreen(
+                        title = members.filter { !it.isSelf }.joinToString(", ") { it.name }
+                            .ifBlank { session.title },
+                        members = members,
+                        db = db,
+                        onBack = { screen = AppScreen.GroupChat(session.id) },
+                        onOpenMemory = { personId, memoryId ->
+                            screen = AppScreen.MemoryDetail(
+                                personId = personId,
+                                memoryId = memoryId,
+                                returnGroupSessionId = session.id
+                            )
+                        },
+                        onChanged = { refresh++ }
+                    )
+                }
+            }
+            AppScreen.NewGroupChat -> NewGroupChatScreen(
+                db = db,
+                onClose = { screen = AppScreen.Home },
+                onCreated = { sessionId ->
+                    refresh++
+                    homeTab = 1
+                    screen = AppScreen.GroupChat(sessionId)
+                }
+            )
+            AppScreen.CreateNewBot -> CreateNewBotScreen(
+                db = db,
+                onClose = { screen = AppScreen.Home },
+                onCreated = { personId ->
+                    refresh++
+                    screen = AppScreen.Chat(personId, null, CHAT_TALK)
+                }
+            )
             is AppScreen.RelationshipGraph -> RelationshipGraphScreen(
                 db = db,
                 initialSelectedPersonId = current.selectedPersonId,
@@ -297,8 +409,14 @@ fun GeneApp(initialPersonId: Long = -1L, initialOpenCapture: Boolean = false) {
             )
             AppScreen.Settings -> SettingsScreen(
                 dark = dark,
-                onToggleTheme = toggleDark,
+                onSetDark = { next ->
+                    dark = next
+                    prefs.edit().putBoolean("dark_mode", next).apply()
+                },
                 onBack = { screen = AppScreen.Home },
+                onOpenProfile = { personId ->
+                    screen = AppScreen.PersonDetail(personId)
+                },
                 context = context,
                 db = db,
                 onDataChanged = { refresh++ }

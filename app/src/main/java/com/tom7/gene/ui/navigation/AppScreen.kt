@@ -13,10 +13,26 @@ sealed interface AppScreen {
     data class PersonDetail(val id: Long, val openCapture: Boolean = false) : AppScreen
     data class Chat(val personId: Long, val sessionId: Long?, val mode: String = CHAT_TALK) : AppScreen
     data class GroupChat(val sessionId: Long) : AppScreen
+    data class GroupDetails(val sessionId: Long) : AppScreen
+    data class GroupMemories(val sessionId: Long) : AppScreen
+    data object NewGroupChat : AppScreen
+    data object CreateNewBot : AppScreen
     data class Search(val personId: Long) : AppScreen
     data class AllChats(val personId: Long) : AppScreen
     data class Calendar(val personId: Long) : AppScreen
-    data class MemoryDetail(val personId: Long, val memoryId: Long) : AppScreen
-    data class AllMemories(val personId: Long) : AppScreen
+    data class MemoryDetail(
+        val personId: Long,
+        val memoryId: Long,
+        val returnGroupSessionId: Long? = null
+    ) : AppScreen
+    /**
+     * @param returnChatSessionId / [returnChatMode] set when opened from chat so back returns there.
+     */
+    data class AllMemories(
+        val personId: Long,
+        val returnChatSessionId: Long? = null,
+        val returnChatMode: String = CHAT_TALK,
+        val openedFromChat: Boolean = false
+    ) : AppScreen
     data object Settings : AppScreen
 }

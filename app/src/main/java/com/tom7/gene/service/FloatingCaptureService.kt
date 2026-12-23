@@ -121,14 +121,14 @@ class FloatingCaptureService : Service() {
         val selectedName = prefs.getString("selected_person_name", "No persona selected").orEmpty()
         val container = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(14), dp(16), dp(10))
-            // Notion surface + hairline border
+            setPadding(dp(20), dp(16), dp(20), dp(12))
+            // Match GeneDropdownMenu: charcoal elevated + soft radius
             background = GradientDrawable().apply {
-                cornerRadius = dp(16).toFloat()
-                setColor(Color.rgb(247, 246, 243))
-                setStroke(dp(1), Color.rgb(227, 226, 224))
+                cornerRadius = dp(24).toFloat()
+                setColor(Color.rgb(50, 50, 50))
+                setStroke(dp(1), Color.argb(26, 255, 255, 255))
             }
-            elevation = dp(14).toFloat()
+            elevation = dp(18).toFloat()
         }
         addMenuLabel(container, "Gene")
         addMenuLabel(container, if (selectedId > 0) "Persona · $selectedName" else "Choose a persona", secondary = true)
@@ -156,19 +156,19 @@ class FloatingCaptureService : Service() {
     private fun addMenuLabel(parent: LinearLayout, text: String, secondary: Boolean = false) {
         parent.addView(TextView(this).apply {
             this.text = text
-            textSize = if (secondary) 13f else 15f
-            setTextColor(if (secondary) Color.rgb(120, 119, 116) else Color.rgb(55, 53, 47))
-            setPadding(0, dp(4), 0, dp(4))
+            textSize = if (secondary) 14f else 17f
+            setTextColor(if (secondary) Color.rgb(138, 138, 138) else Color.WHITE)
+            setPadding(0, dp(6), 0, dp(6))
         })
     }
 
     private fun addAction(parent: LinearLayout, text: String, action: () -> Unit) {
         parent.addView(TextView(this).apply {
             this.text = text
-            textSize = 15f
-            setTextColor(Color.rgb(55, 53, 47))
+            textSize = 17f
+            setTextColor(Color.WHITE)
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(12), 0, dp(12))
+            setPadding(0, dp(14), 0, dp(14))
             isClickable = true
             setOnClickListener { action() }
         })
@@ -176,10 +176,10 @@ class FloatingCaptureService : Service() {
 
     private fun addRule(parent: LinearLayout) {
         parent.addView(View(this).apply {
-            setBackgroundColor(Color.rgb(227, 226, 224))
+            setBackgroundColor(Color.argb(40, 255, 255, 255))
             layoutParams = LinearLayout.LayoutParams(-1, dp(1)).apply {
-                topMargin = dp(5)
-                bottomMargin = dp(5)
+                topMargin = dp(6)
+                bottomMargin = dp(6)
             }
         })
     }

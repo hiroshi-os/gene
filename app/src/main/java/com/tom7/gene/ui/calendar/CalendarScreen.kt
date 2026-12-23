@@ -21,12 +21,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.ChevronLeft
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -38,20 +36,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tom7.gene.data.GeneDatabase
 import com.tom7.gene.data.Person
-import com.tom7.gene.ui.common.GeneGlassIconButton
-import com.tom7.gene.ui.common.geneHazeSource
-import com.tom7.gene.ui.common.rememberGeneHazeState
+import com.tom7.gene.ui.common.GrokBackButton
 import com.tom7.gene.ui.memory.MemoryCard
 import com.tom7.gene.ui.theme.GeneFontFamily
 import com.tom7.gene.ui.theme.GeneRadius
-import com.tom7.gene.ui.theme.GeneSpace
 import com.tom7.gene.ui.theme.rememberGeneColors
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -66,9 +59,7 @@ fun CalendarScreen(
     onBack: () -> Unit,
     onOpenMemory: (Long) -> Unit
 ) {
-    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val colors = rememberGeneColors(dark)
-    val hazeState = rememberGeneHazeState()
+    val colors = rememberGeneColors(true)
 
     var monthCursor by remember {
         mutableStateOf(Calendar.getInstance().apply {
@@ -104,9 +95,8 @@ fun CalendarScreen(
         Column(
             Modifier
                 .fillMaxSize()
-                .geneHazeSource(hazeState)
                 .statusBarsPadding()
-                .padding(top = 56.dp)
+                .padding(top = 58.dp)
                 .padding(horizontal = 18.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
@@ -115,7 +105,6 @@ fun CalendarScreen(
                     "Calendar",
                     color = colors.textPrimary,
                     fontSize = 26.sp,
-                    fontWeight = FontWeight.Bold,
                     fontFamily = GeneFontFamily
                 )
                 Spacer(Modifier.height(4.dp))
@@ -150,7 +139,6 @@ fun CalendarScreen(
                     titleFormat.format(monthCursor.time),
                     color = colors.textPrimary,
                     fontSize = 16.sp,
-                    fontWeight = FontWeight.SemiBold,
                     fontFamily = GeneFontFamily,
                     modifier = Modifier.weight(1f),
                     textAlign = TextAlign.Center
@@ -182,7 +170,6 @@ fun CalendarScreen(
                             it,
                             color = colors.textTertiary,
                             fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium,
                             fontFamily = GeneFontFamily,
                             modifier = Modifier.width(40.dp),
                             textAlign = TextAlign.Center
@@ -223,7 +210,6 @@ fun CalendarScreen(
                                                 else -> colors.textSecondary
                                             },
                                             fontSize = 14.sp,
-                                            fontWeight = if (isToday || hasMemories) FontWeight.SemiBold else FontWeight.Normal,
                                             fontFamily = GeneFontFamily
                                         )
                                         if (hasMemories) {
@@ -258,17 +244,10 @@ fun CalendarScreen(
                 .align(Alignment.TopStart)
                 .fillMaxWidth()
                 .statusBarsPadding()
-                .padding(horizontal = GeneSpace.sm, vertical = 6.dp),
+                .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            GeneGlassIconButton(
-                colors = colors,
-                hazeState = hazeState,
-                onClick = onBack,
-                contentDescription = "Back"
-            ) {
-                Icon(Icons.Outlined.ArrowBack, null, tint = colors.textPrimary, modifier = Modifier.size(18.dp))
-            }
+            GrokBackButton(onClick = onBack, colors = colors)
         }
     }
 
@@ -290,7 +269,6 @@ fun CalendarScreen(
                     dayMemories.firstOrNull()?.let { dayLabelFormat.format(Date(it.createdAt)) } ?: "Memories",
                     color = colors.textPrimary,
                     fontSize = 18.sp,
-                    fontWeight = FontWeight.SemiBold,
                     fontFamily = GeneFontFamily
                 )
                 LazyColumn(

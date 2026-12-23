@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -31,6 +33,7 @@ import androidx.compose.material.icons.outlined.People
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Text
@@ -55,6 +58,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tom7.gene.ui.chat.drawMentionChips
@@ -149,7 +153,6 @@ fun NotionTopChrome(
                     text = selfName.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "Y",
                     color = colors.textPrimary,
                     fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
                     fontFamily = GeneFontFamily
                 )
             }
@@ -193,7 +196,6 @@ fun NotionTabPill(
             text = label,
             color = if (selected) colors.onPillActive else colors.textSecondary,
             fontSize = 13.sp,
-            fontWeight = FontWeight.SemiBold,
             fontFamily = GeneFontFamily
         )
     }
@@ -635,7 +637,6 @@ fun NotionAcrylicDock(
                     text = captureLabel,
                     color = colors.onPillActive,
                     fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold,
                     fontFamily = GeneFontFamily,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -683,43 +684,117 @@ fun QuickActionChip(
     }
 }
 
+private val GeneMenuShape = RoundedCornerShape(GeneRadius.xl)
+private val GeneMenuItemPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp)
+
 /**
- * Popup menus: prefer real Haze blur when [hazeState] is provided (same materials as chrome).
- * Falls back to frosted acrylic when no state is available.
+ * App-wide popup menu: charcoal elevated surface, soft radius, large type —
+ * not the native Material menu chrome.
  */
+@Composable
+fun GeneDropdownMenu(
+    expanded: Boolean,
+    onDismissRequest: () -> Unit,
+    colors: GeneColors,
+    modifier: Modifier = Modifier,
+    offset: DpOffset = DpOffset(0.dp, 0.dp),
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val edge = if (colors.dark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.08f)
+    DropdownMenu(
+        expanded = expanded,
+        onDismissRequest = onDismissRequest,
+        modifier = modifier.widthIn(min = 220.dp),
+        offset = offset,
+        shape = GeneMenuShape,
+        containerColor = colors.elevated,
+        tonalElevation = 0.dp,
+        shadowElevation = 18.dp,
+        border = BorderStroke(0.5.dp, edge),
+        content = content
+    )
+}
+
+/** @deprecated Prefer [GeneDropdownMenu]. Kept so older call sites compile. */
 @Composable
 fun GeneGlassDropdownMenu(
     expanded: Boolean,
     onDismissRequest: () -> Unit,
     colors: GeneColors,
     modifier: Modifier = Modifier,
-    hazeState: HazeState? = null,
+    @Suppress("UNUSED_PARAMETER") hazeState: HazeState? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val shape = RoundedCornerShape(GeneRadius.md)
-    val surface = if (hazeState != null) {
-        modifier.geneGlass(hazeState, colors, GlassThickness.Thick, shape)
-    } else {
-        modifier.geneFrostedSurface(colors, shape, elevation = 14.dp)
-    }
-    DropdownMenu(
+    GeneDropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismissRequest,
-        modifier = surface,
-        shape = shape,
-        containerColor = Color.Transparent,
-        tonalElevation = 0.dp,
-        shadowElevation = 0.dp,
-        border = BorderStroke(0.5.dp, colors.border.copy(alpha = 0.45f)),
+        colors = colors,
+        modifier = modifier,
         content = content
+    )
+}
+
+@Composable
+fun GeneMenuItem(
+    text: String,
+    onClick: () -> Unit,
+    colors: GeneColors,
+    modifier: Modifier = Modifier,
+    leadingIcon: ImageVector? = null,
+    trailingIcon: ImageVector? = null,
+    destructive: Boolean = false,
+    enabled: Boolean = true
+) {
+    val fg = when {
+        !enabled -> colors.textTertiary
+        destructive -> colors.danger
+        else -> colors.textPrimary
+    }
+    val iconTint = when {
+        !enabled -> colors.textTertiary
+        destructive -> colors.danger
+        else -> colors.textPrimary
+    }
+    DropdownMenuItem(
+        text = {
+            Text(
+                text,
+                color = fg,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.Medium,
+                fontFamily = GeneFontFamily
+            )
+        },
+        onClick = onClick,
+        modifier = modifier,
+        enabled = enabled,
+        leadingIcon = leadingIcon?.let { icon ->
+            {
+                Icon(icon, null, tint = iconTint, modifier = Modifier.size(22.dp))
+            }
+        },
+        trailingIcon = trailingIcon?.let { icon ->
+            {
+                Icon(icon, null, tint = colors.textTertiary, modifier = Modifier.size(18.dp))
+            }
+        },
+        colors = MenuDefaults.itemColors(
+            textColor = fg,
+            leadingIconColor = iconTint,
+            trailingIconColor = colors.textTertiary,
+            disabledTextColor = colors.textTertiary,
+            disabledLeadingIconColor = colors.textTertiary,
+            disabledTrailingIconColor = colors.textTertiary
+        ),
+        contentPadding = GeneMenuItemPadding
     )
 }
 
 @Composable
 fun geneGlassMenuItemColors(colors: GeneColors) = MenuDefaults.itemColors(
     textColor = colors.textPrimary,
-    leadingIconColor = colors.textSecondary,
-    trailingIconColor = colors.textSecondary,
+    leadingIconColor = colors.textPrimary,
+    trailingIconColor = colors.textTertiary,
     disabledTextColor = colors.textTertiary,
     disabledLeadingIconColor = colors.textTertiary,
     disabledTrailingIconColor = colors.textTertiary

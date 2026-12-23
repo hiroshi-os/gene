@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -27,7 +26,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Hub
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -53,7 +51,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
@@ -62,17 +59,15 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.material3.MaterialTheme
 import com.tom7.gene.data.GeneDatabase
 import com.tom7.gene.data.Person
 import com.tom7.gene.data.Relationship
-import com.tom7.gene.ui.common.GeneGlassIconButton
-import com.tom7.gene.ui.common.geneHazeSource
-import com.tom7.gene.ui.common.rememberGeneHazeState
+import com.tom7.gene.ui.common.GrokBackButton
+import com.tom7.gene.ui.common.GrokChromeIconSize
+import com.tom7.gene.ui.common.GrokCircleButton
 import com.tom7.gene.ui.theme.GeneColors
 import com.tom7.gene.ui.theme.GeneFontFamily
 import com.tom7.gene.ui.theme.GeneRadius
-import com.tom7.gene.ui.theme.GeneSpace
 import com.tom7.gene.ui.theme.rememberGeneColors
 import kotlinx.coroutines.delay
 import kotlin.math.cos
@@ -101,8 +96,8 @@ fun RelationshipGraphScreen(
     onOpenPerson: (Long) -> Unit,
     initialSelectedPersonId: Long? = null
 ) {
-    val colors = rememberGeneColors(MaterialTheme.colorScheme.background.luminance() < 0.5f)
-    val hazeState = rememberGeneHazeState()
+    // Match Home / PersonMemory / GroupChat Grok dark chrome
+    val colors = rememberGeneColors(true)
     var tick by remember { mutableIntStateOf(0) }
     var frame by remember { mutableIntStateOf(0) }
     val people = remember(tick) { db.people(includeSelf = true) }
@@ -217,7 +212,6 @@ fun RelationshipGraphScreen(
         Canvas(
             modifier = Modifier
                 .fillMaxSize()
-                .geneHazeSource(hazeState)
                 // Keys must stay stable during pan/zoom — including scale/offset here
                 // was cancelling the gesture after every tiny update (one-step feel).
                 .pointerInput(Unit) {
@@ -364,49 +358,39 @@ fun RelationshipGraphScreen(
             }
         }
 
-        Column(
+        // Transparent header chrome — statusBarsPadding on chrome only
+        Row(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
                 .statusBarsPadding()
-                .padding(horizontal = GeneSpace.sm, vertical = 6.dp)
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            GrokBackButton(onClick = onBack, colors = colors)
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    "Relationships",
+                    color = colors.textPrimary,
+                    fontSize = 18.sp,
+                    fontFamily = GeneFontFamily,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    "${people.size} people · ${links.size} links",
+                    color = colors.textSecondary,
+                    fontSize = 12.sp,
+                    fontFamily = GeneFontFamily
+                )
+            }
+            GrokCircleButton(
+                onClick = { addOpen = true },
+                colors = colors,
+                contentDescription = "Add relationship"
             ) {
-                GeneGlassIconButton(
-                    colors = colors,
-                    hazeState = hazeState,
-                    onClick = onBack,
-                    contentDescription = "Back"
-                ) {
-                    Icon(Icons.Outlined.ArrowBack, null, tint = colors.textPrimary, modifier = Modifier.size(18.dp))
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        "Relationships",
-                        color = colors.textPrimary,
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        fontFamily = GeneFontFamily
-                    )
-                    Text(
-                        "${people.size} people · ${links.size} links",
-                        color = colors.textSecondary,
-                        fontSize = 12.sp,
-                        fontFamily = GeneFontFamily
-                    )
-                }
-                GeneGlassIconButton(
-                    colors = colors,
-                    hazeState = hazeState,
-                    onClick = { addOpen = true },
-                    contentDescription = "Add relationship"
-                ) {
-                    Icon(Icons.Outlined.Add, null, tint = colors.textPrimary, modifier = Modifier.size(18.dp))
-                }
+                Icon(Icons.Outlined.Add, null, tint = colors.textPrimary, modifier = Modifier.size(GrokChromeIconSize))
             }
         }
 
@@ -456,17 +440,26 @@ fun RelationshipGraphScreen(
                             fontFamily = GeneFontFamily
                         )
                     }
-                    Icon(Icons.Outlined.Hub, null, tint = colors.textTertiary, modifier = Modifier.size(18.dp))
                 }
             }
             if (people.size < 2) {
-                Text(
-                    "Add at least two people to draw connections.",
-                    color = colors.textTertiary,
-                    fontSize = 13.sp,
-                    fontFamily = GeneFontFamily,
-                    modifier = Modifier.padding(horizontal = 4.dp)
-                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(GeneRadius.md))
+                        .background(colors.surface)
+                        .padding(horizontal = 14.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Icon(Icons.Outlined.Hub, null, tint = colors.textTertiary, modifier = Modifier.size(22.dp))
+                    Text(
+                        "Add at least two people to draw connections.",
+                        color = colors.textTertiary,
+                        fontSize = 13.sp,
+                        fontFamily = GeneFontFamily
+                    )
+                }
             }
         }
     }

@@ -1,49 +1,56 @@
 package com.tom7.gene.ui.chat
 
+import android.Manifest
 import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Groups
-import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.Reply
-import androidx.compose.material.icons.outlined.Send
-import androidx.compose.material.icons.outlined.Star
-import androidx.compose.material.icons.outlined.StarBorder
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -52,15 +59,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.TextLayoutResult
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import com.tom7.gene.data.ChatMessage
 import com.tom7.gene.data.ChatSession
 import com.tom7.gene.data.GeneDatabase
@@ -70,19 +81,20 @@ import com.tom7.gene.data.Person
 import com.tom7.gene.data.ROLE_ASSISTANT
 import com.tom7.gene.data.ROLE_USER
 import com.tom7.gene.data.RemoteInsightEngine
-import com.tom7.gene.ui.common.GeneBarAction
-import com.tom7.gene.ui.common.GeneGlassDropdownMenu
-import com.tom7.gene.ui.common.GeneGlassIconButton
-import com.tom7.gene.ui.common.GeneGlassInputBar
-import com.tom7.gene.ui.common.geneGlassMenuItemColors
-import com.tom7.gene.ui.common.geneHazeSource
-import com.tom7.gene.ui.common.rememberGeneHazeState
+import com.tom7.gene.ui.common.BlobAvatar
+import com.tom7.gene.ui.common.BlobConfig
+import com.tom7.gene.ui.common.GeneBrainGlyph
+import com.tom7.gene.ui.common.GrokBackButton
+import com.tom7.gene.ui.common.GrokChromeBtnSize
+import com.tom7.gene.ui.common.GrokChromeIconSize
+import com.tom7.gene.ui.common.GrokCircleButton
+import com.tom7.gene.ui.common.personBlob
 import com.tom7.gene.ui.theme.GeneColors
 import com.tom7.gene.ui.theme.GeneFontFamily
-import com.tom7.gene.ui.theme.GeneRadius
-import com.tom7.gene.ui.theme.GeneSpace
 import com.tom7.gene.ui.theme.rememberGeneColors
 import kotlinx.coroutines.launch
+
+private val HeaderPillShape = RoundedCornerShape(100.dp)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -90,27 +102,35 @@ fun GroupChatScreen(
     session: ChatSession,
     db: GeneDatabase,
     context: Context,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onOpenDetails: () -> Unit = {},
+    onOpenMemories: () -> Unit = {}
 ) {
     val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val colors = rememberGeneColors(dark)
-    val hazeState = rememberGeneHazeState()
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
+    val listState = rememberLazyListState()
 
     var members by remember(session.id) { mutableStateOf(db.sessionMembers(session.id)) }
     var messages by remember(session.id) { mutableStateOf(db.messages(session.id)) }
     var draft by remember { mutableStateOf(TextFieldValue("")) }
     var sending by remember { mutableStateOf(false) }
     var sessionTitle by remember(session.id) { mutableStateOf(session.title) }
-    var favorite by remember(session.id) { mutableStateOf(session.favorite) }
-    var menuOpen by remember { mutableStateOf(false) }
     var renameOpen by remember { mutableStateOf(false) }
     var renameText by remember(session.id) { mutableStateOf(session.title) }
     var replyingTo by remember(session.id) { mutableStateOf<ChatMessage?>(null) }
+    val voice = rememberVoiceCaptureState()
+    val requestMic = rememberMicPermissionLauncher { voice.begin() }
 
     val memberMap = remember(members) { members.associateBy { it.id } }
     val messageMap = remember(messages) { messages.associateBy { it.id } }
+    val memberBlobs = remember(members) {
+        members.associate { it.id to personBlob(it.avatar, it.name) }
+    }
+    val namesLabel = remember(members) {
+        members.joinToString(", ") { it.name }.ifBlank { "group" }
+    }
     val chipColor = colors.accent
     val chipBg = colors.accent.copy(alpha = 0.16f)
     val mentionQuery = remember(draft.text) { MentionParser.activeMentionQuery(draft.text) }
@@ -118,6 +138,10 @@ fun GroupChatScreen(
         if (mentionQuery == null) emptyList()
         else MentionParser.suggestions(mentionQuery, members)
     }
+    val showEveryone = remember(mentionQuery) {
+        mentionQuery != null && MentionParser.showEveryoneOption(mentionQuery)
+    }
+    val showMentionPicker = mentionQuery != null && (showEveryone || mentionSuggestions.isNotEmpty())
 
     fun refresh() {
         members = db.sessionMembers(session.id)
@@ -126,6 +150,14 @@ fun GroupChatScreen(
 
     fun updateDraft(incoming: TextFieldValue) {
         draft = MentionField.reconcile(draft, incoming, members, chipColor, chipBg)
+    }
+
+    fun startVoice() {
+        requestMic()
+    }
+
+    fun discardVoice() {
+        voice.discard()
     }
 
     fun send() {
@@ -146,7 +178,6 @@ fun GroupChatScreen(
         }
         refresh()
 
-        // Reply-to a persona counts as pinging them even without an explicit @.
         val pinged = buildList {
             addAll(MentionParser.mentionedPeople(text, members))
             replyTarget?.speakerPersonId?.let { sid ->
@@ -214,14 +245,30 @@ fun GroupChatScreen(
         }
     }
 
+    fun sendVoice() {
+        scope.launch {
+            val transcript = voice.finishTranscript()
+            if (!transcript.isNullOrBlank()) {
+                val merged = listOf(draft.text.trim(), transcript).filter { it.isNotBlank() }.joinToString(" ")
+                updateDraft(TextFieldValue(merged, selection = TextRange(merged.length)))
+                send()
+            }
+        }
+    }
+
     fun replyTo(message: ChatMessage) {
         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
         replyingTo = message
-        // Soft-ping the speaker with an @chip; quote itself lives in the reply bar, not the draft.
         message.speakerPersonId?.let { sid ->
             memberMap[sid]?.let { person ->
                 draft = MentionField.insertMention(draft, person, members, chipColor, chipBg)
             }
+        }
+    }
+
+    LaunchedEffect(messages.size, sending) {
+        if (messages.isNotEmpty()) {
+            listState.animateScrollToItem(messages.lastIndex)
         }
     }
 
@@ -230,55 +277,40 @@ fun GroupChatScreen(
             .fillMaxSize()
             .background(colors.bg)
     ) {
+        val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
         LazyColumn(
-            Modifier
+            state = listState,
+            modifier = Modifier
                 .fillMaxSize()
-                .geneHazeSource(hazeState)
-                .statusBarsPadding()
-                .padding(top = 56.dp)
-                .padding(bottom = 120.dp)
-                .padding(horizontal = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+                .chatEdgeFades(bg = colors.bg),
+            contentPadding = PaddingValues(
+                start = 14.dp,
+                end = 14.dp,
+                top = statusTop + 58.dp,
+                bottom = 110.dp
+            ),
+            verticalArrangement = Arrangement.spacedBy(0.dp)
         ) {
-            item {
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    "Group chat",
-                    color = colors.textPrimary,
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    fontFamily = GeneFontFamily
-                )
-                Text(
-                    members.joinToString(" · ") { it.name }.ifBlank { "No members" },
-                    color = colors.textSecondary,
-                    fontSize = 13.sp,
-                    fontFamily = GeneFontFamily
-                )
-                Text(
-                    "People only reply when @mentioned. They still see the full thread.",
-                    color = colors.textTertiary,
-                    fontSize = 12.sp,
-                    fontFamily = GeneFontFamily,
-                    modifier = Modifier.padding(top = 6.dp, bottom = 8.dp)
-                )
-            }
-            if (messages.isEmpty()) {
-                item {
+            itemsIndexed(messages, key = { _, m -> m.id }) { index, message ->
+                val prev = messages.getOrNull(index - 1)
+                val showStamp = prev == null || !sameMinuteBucket(prev.createdAt, message.createdAt)
+                if (showStamp) {
                     Text(
-                        "Say something and @someone to get a reply.",
+                        text = formatChatTimestamp(message.createdAt),
                         color = colors.textTertiary,
-                        fontSize = 14.sp,
+                        fontSize = 13.sp,
                         fontFamily = GeneFontFamily,
-                        modifier = Modifier.padding(vertical = 20.dp)
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = if (index == 0) 4.dp else 18.dp, bottom = 14.dp),
+                        textAlign = TextAlign.Center
                     )
                 }
-            }
-            items(messages, key = { it.id }) { message ->
                 val quoted = message.replyToMessageId?.let { messageMap[it] }
                 GroupBubble(
                     message = message,
                     speakerName = message.speakerPersonId?.let { memberMap[it]?.name },
+                    speakerBlob = message.speakerPersonId?.let { memberBlobs[it] },
                     quotedMessage = quoted,
                     quotedSpeakerName = when {
                         quoted == null -> null
@@ -294,98 +326,62 @@ fun GroupChatScreen(
             if (sending) {
                 item {
                     Text(
-                        "Waiting for replies…",
+                        "…",
                         color = colors.textTertiary,
-                        fontSize = 13.sp,
+                        fontSize = 22.sp,
                         fontFamily = GeneFontFamily,
-                        modifier = Modifier.padding(vertical = 8.dp)
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp)
                     )
                 }
             }
-            item { Spacer(Modifier.height(16.dp)) }
         }
 
-        Column(
+        // Transparent chrome row — only the buttons themselves are opaque.
+        Row(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
                 .statusBarsPadding()
-                .padding(horizontal = GeneSpace.sm, vertical = 6.dp)
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            GrokBackButton(onClick = onBack, colors = colors)
+
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .weight(1f)
+                    .height(GrokChromeBtnSize)
+                    .clip(HeaderPillShape)
+                    .background(colors.control)
+                    .border(1.dp, colors.controlBorder, HeaderPillShape)
+                    .clickable(
+                        indication = null,
+                        interactionSource = remember { MutableInteractionSource() }
+                    ) { onOpenDetails() }
+                    .padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                GeneGlassIconButton(
-                    colors = colors,
-                    hazeState = hazeState,
-                    onClick = onBack,
-                    contentDescription = "Back"
-                ) {
-                    Icon(Icons.Outlined.ArrowBack, null, tint = colors.textPrimary, modifier = Modifier.size(18.dp))
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        sessionTitle,
-                        color = colors.textPrimary,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        fontFamily = GeneFontFamily,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        "${members.size} people",
-                        color = colors.textSecondary,
-                        fontSize = 12.sp,
-                        fontFamily = GeneFontFamily
-                    )
-                }
-                Box {
-                    GeneGlassIconButton(
-                        colors = colors,
-                        hazeState = hazeState,
-                        onClick = { menuOpen = true },
-                        contentDescription = "Group actions"
-                    ) {
-                        Icon(Icons.Outlined.MoreHoriz, null, tint = colors.textPrimary, modifier = Modifier.size(18.dp))
-                    }
-                    GeneGlassDropdownMenu(
-                        expanded = menuOpen,
-                        onDismissRequest = { menuOpen = false },
-                        colors = colors,
-                        hazeState = hazeState
-                    ) {
-                        val itemColors = geneGlassMenuItemColors(colors)
-                        DropdownMenuItem(
-                            text = { Text(if (favorite) "Unfavorite" else "Favorite") },
-                            leadingIcon = { Icon(if (favorite) Icons.Outlined.Star else Icons.Outlined.StarBorder, null) },
-                            colors = itemColors,
-                            onClick = {
-                                favorite = !favorite
-                                db.setSessionFavorite(session.id, favorite)
-                                menuOpen = false
-                            }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Rename") },
-                            leadingIcon = { Icon(Icons.Outlined.Edit, null) },
-                            colors = itemColors,
-                            onClick = { menuOpen = false; renameOpen = true }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Delete") },
-                            leadingIcon = { Icon(Icons.Outlined.DeleteOutline, null) },
-                            colors = itemColors,
-                            onClick = {
-                                db.deleteSession(session.id)
-                                menuOpen = false
-                                onBack()
-                            }
-                        )
-                    }
-                }
+                OverlappingBlobs(blobs = members.take(3).map { personBlob(it.avatar, it.name) })
+                Text(
+                    namesLabel.lowercase(),
+                    color = colors.textPrimary,
+                    fontSize = 16.sp,
+                    fontFamily = GeneFontFamily,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+            }
+
+            GrokCircleButton(
+                onClick = onOpenMemories,
+                colors = colors,
+                size = GrokChromeBtnSize,
+                contentDescription = "Memories"
+            ) {
+                GeneBrainGlyph(tint = colors.textPrimary)
             }
         }
 
@@ -395,8 +391,8 @@ fun GroupChatScreen(
                 .fillMaxWidth()
                 .imePadding()
                 .navigationBarsPadding()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             replyingTo?.let { target ->
                 ReplyComposerBar(
@@ -411,89 +407,101 @@ fun GroupChatScreen(
                     onDismiss = { replyingTo = null }
                 )
             }
-            if (mentionSuggestions.isNotEmpty()) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(GeneRadius.md))
-                        .background(colors.surface)
-                        .border(0.5.dp, colors.border.copy(alpha = 0.6f), RoundedCornerShape(GeneRadius.md))
-                        .padding(vertical = 4.dp)
-                ) {
-                    mentionSuggestions.forEach { person ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    draft = MentionField.insertMention(
-                                        draft, person, members, chipColor, chipBg
+            if (showMentionPicker) {
+                // Align with the text pill (skip + button + gap)
+                Row(modifier = Modifier.fillMaxWidth()) {
+                    Spacer(Modifier.width(GrokChromeBtnSize + 10.dp))
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(colors.surface)
+                            .border(1.dp, colors.controlBorder, RoundedCornerShape(18.dp))
+                    ) {
+                        val rows = buildList {
+                            if (showEveryone) add(null as Person?)
+                            mentionSuggestions.forEach { add(it) }
+                        }
+                        rows.forEachIndexed { index, person ->
+                            if (person == null) {
+                                MentionPickerRow(
+                                    label = "everyone",
+                                    onClick = {
+                                        draft = MentionField.insertEveryone(
+                                            draft, members, chipColor, chipBg
+                                        )
+                                    }
+                                ) {
+                                    Icon(
+                                        Icons.Outlined.Groups,
+                                        contentDescription = null,
+                                        tint = colors.textSecondary,
+                                        modifier = Modifier.size(26.dp)
                                     )
                                 }
-                                .padding(horizontal = 14.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(28.dp)
-                                    .clip(CircleShape)
-                                    .background(colors.pastel(person.id.toInt())),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    person.name.take(1).uppercase(),
-                                    color = colors.textPrimary,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontFamily = GeneFontFamily
+                            } else {
+                                MentionPickerRow(
+                                    label = person.name,
+                                    onClick = {
+                                        draft = MentionField.insertMention(
+                                            draft, person, members, chipColor, chipBg
+                                        )
+                                    }
+                                ) {
+                                    BlobAvatar(
+                                        config = personBlob(person.avatar, person.name),
+                                        size = 28.dp,
+                                        animated = false
+                                    )
+                                }
+                            }
+                            if (index < rows.lastIndex) {
+                                HorizontalDivider(
+                                    color = colors.divider,
+                                    thickness = 0.5.dp
                                 )
                             }
-                            Text(
-                                "@${person.name}",
-                                color = colors.textPrimary,
-                                fontSize = 14.sp,
-                                fontFamily = GeneFontFamily
-                            )
                         }
                     }
                 }
             }
-            GeneGlassInputBar(
-                colors = colors,
-                hazeState = hazeState,
-                value = draft,
-                onValueChange = { updateDraft(it) },
-                placeholder = "use @mention to ping",
-                enabled = !sending,
-                mentionChipBackground = chipBg,
-                leading = {
-                    Icon(
-                        Icons.Outlined.Groups,
-                        contentDescription = null,
-                        tint = colors.textSecondary,
-                        modifier = Modifier
-                            .padding(start = 2.dp)
-                            .size(18.dp)
-                    )
-                },
-                trailing = {
-                    val canSend = draft.text.isNotBlank() && !sending
-                    GeneBarAction(
-                        onClick = { send() },
-                        enabled = canSend,
-                        filled = true,
-                        colors = colors,
-                        contentDescription = "Send"
-                    ) {
-                        Icon(
-                            Icons.Outlined.Send,
-                            contentDescription = null,
-                            tint = if (canSend) colors.onPillActive else colors.textTertiary,
-                            modifier = Modifier.size(17.dp)
-                        )
+
+            if (voice.recording || voice.busy) {
+                VoiceRecordingBar(
+                    elapsedMs = voice.elapsedMs,
+                    amplitudes = voice.amplitudes.toList(),
+                    colors = colors,
+                    onStop = { discardVoice() },
+                    onSend = { sendVoice() }
+                )
+            } else {
+                ChatExpandableComposer(
+                    value = draft,
+                    onValueChange = { updateDraft(it) },
+                    placeholder = "Message $namesLabel",
+                    colors = colors,
+                    enabled = true,
+                    sending = sending,
+                    listening = false,
+                    onSend = { send() },
+                    onVoice = { startVoice() },
+                    leading = {
+                        GrokCircleButton(
+                            onClick = {},
+                            colors = colors,
+                            size = GrokChromeBtnSize,
+                            contentDescription = "Add"
+                        ) {
+                            Icon(
+                                Icons.Outlined.Add,
+                                null,
+                                tint = colors.textPrimary,
+                                modifier = Modifier.size(GrokChromeIconSize)
+                            )
+                        }
                     }
-                }
-            )
+                )
+            }
         }
     }
 
@@ -514,45 +522,77 @@ fun GroupChatScreen(
                     "Rename group",
                     color = colors.textPrimary,
                     fontSize = 18.sp,
-                    fontWeight = FontWeight.SemiBold,
                     fontFamily = GeneFontFamily
                 )
-                OutlinedTextField(
+                BasicTextField(
                     value = renameText,
                     onValueChange = { renameText = it },
                     singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(GeneRadius.sm),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = colors.border,
-                        unfocusedBorderColor = colors.border,
-                        focusedTextColor = colors.textPrimary,
-                        unfocusedTextColor = colors.textPrimary,
-                        cursorColor = colors.accent,
-                        focusedContainerColor = colors.pill,
-                        unfocusedContainerColor = colors.pill
-                    )
-                )
-                Box(
+                    textStyle = TextStyle(color = colors.textPrimary, fontSize = 17.sp, fontFamily = GeneFontFamily),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(44.dp)
-                        .clip(RoundedCornerShape(GeneRadius.sm))
-                        .background(if (renameText.isNotBlank()) colors.pillActive else colors.pill)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(colors.input)
+                        .border(1.dp, colors.controlBorder, RoundedCornerShape(16.dp))
+                        .padding(16.dp)
+                )
+                Text(
+                    "Save",
+                    color = if (renameText.isNotBlank()) colors.accent else colors.textTertiary,
+                    fontSize = 17.sp,
+                    fontFamily = GeneFontFamily,
+                    modifier = Modifier
                         .clickable(enabled = renameText.isNotBlank()) {
                             db.updateSessionTitle(session.id, renameText)
                             sessionTitle = renameText.take(60)
                             renameOpen = false
-                        },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        "Save name",
-                        color = if (renameText.isNotBlank()) colors.onPillActive else colors.textTertiary,
-                        fontWeight = FontWeight.SemiBold,
-                        fontFamily = GeneFontFamily
-                    )
-                }
+                        }
+                        .padding(vertical = 8.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MentionPickerRow(
+    label: String,
+    onClick: () -> Unit,
+    leading: @Composable () -> Unit
+) {
+    val colors = rememberGeneColors(true)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Box(
+            modifier = Modifier.size(28.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            leading()
+        }
+        Text(
+            label,
+            color = colors.textPrimary,
+            fontSize = 17.sp,
+            fontFamily = GeneFontFamily
+        )
+    }
+}
+
+@Composable
+private fun OverlappingBlobs(blobs: List<BlobConfig>) {
+    if (blobs.isEmpty()) return
+    val size = 22.dp
+    val overlap = 10.dp
+    Box(modifier = Modifier.width(size + overlap * (blobs.size - 1).coerceAtLeast(0))) {
+        blobs.forEachIndexed { i, blob ->
+            Box(modifier = Modifier.offset(x = overlap * i)) {
+                BlobAvatar(config = blob, size = size, animated = i == 0)
             }
         }
     }
@@ -563,6 +603,7 @@ fun GroupChatScreen(
 private fun GroupBubble(
     message: ChatMessage,
     speakerName: String?,
+    speakerBlob: BlobConfig?,
     quotedMessage: ChatMessage?,
     quotedSpeakerName: String?,
     members: List<Person>,
@@ -580,59 +621,105 @@ private fun GroupBubble(
         )
     }
     var textLayout by remember { mutableStateOf<TextLayoutResult?>(null) }
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 4.dp),
-        horizontalAlignment = if (isUser) Alignment.End else Alignment.Start
-    ) {
-        if (!isUser && !speakerName.isNullOrBlank()) {
-            Text(
-                speakerName,
-                color = colors.accent,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-                fontFamily = GeneFontFamily,
-                modifier = Modifier.padding(bottom = 4.dp, start = 4.dp)
-            )
-        }
-        Box(
+    val lineCount = textLayout?.lineCount?.coerceAtLeast(1) ?: 1
+    val bubbleShape = chatBubbleShape(lineCount)
+
+    if (isUser) {
+        Column(
             modifier = Modifier
-                .clip(RoundedCornerShape(GeneRadius.md))
-                .background(if (isUser) colors.pill else colors.surface)
-                .border(
-                    width = if (isUser) 0.dp else 0.5.dp,
-                    color = colors.border.copy(alpha = 0.55f),
-                    shape = RoundedCornerShape(GeneRadius.md)
-                )
-                .combinedClickable(
-                    onClick = {},
-                    onLongClick = onLongPress
-                )
-                .padding(horizontal = 12.dp, vertical = 10.dp)
+                .fillMaxWidth()
+                .padding(top = 10.dp, bottom = 2.dp),
+            horizontalAlignment = Alignment.End
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (quotedMessage != null) {
-                    InlineReplyQuote(
-                        colors = colors,
-                        author = quotedSpeakerName ?: "Message",
-                        preview = quotedMessage.body,
-                        onUserSide = isUser
+            Box(
+                modifier = Modifier
+                    .widthIn(max = 300.dp)
+                    .clip(bubbleShape)
+                    .background(colors.bubbleUser)
+                    .combinedClickable(onClick = {}, onLongClick = onLongPress)
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (quotedMessage != null) {
+                        InlineReplyQuote(
+                            colors = colors,
+                            author = quotedSpeakerName ?: "Message",
+                            preview = quotedMessage.body,
+                            onUserSide = true
+                        )
+                    }
+                    Text(
+                        text = annotated,
+                        color = colors.textPrimary,
+                        fontSize = 17.sp,
+                        lineHeight = 24.sp,
+                        fontFamily = GeneFontFamily,
+                        onTextLayout = { textLayout = it },
+                        modifier = Modifier.drawMentionChips(
+                            annotated = annotated,
+                            layoutResult = textLayout,
+                            background = chipBg
+                        )
                     )
                 }
-                Text(
-                    text = annotated,
-                    color = colors.textPrimary,
-                    fontSize = 15.sp,
-                    lineHeight = 22.sp,
-                    fontFamily = GeneFontFamily,
-                    onTextLayout = { textLayout = it },
-                    modifier = Modifier.drawMentionChips(
-                        annotated = annotated,
-                        layoutResult = textLayout,
-                        background = chipBg
+            }
+        }
+    } else {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 10.dp, bottom = 2.dp),
+            verticalAlignment = Alignment.Bottom,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            if (speakerBlob != null) {
+                BlobAvatar(config = speakerBlob, size = 28.dp, animated = true)
+            } else {
+                Spacer(Modifier.size(28.dp))
+            }
+            Column(horizontalAlignment = Alignment.Start) {
+                if (!speakerName.isNullOrBlank()) {
+                    Text(
+                        speakerName,
+                        color = colors.textTertiary,
+                        fontSize = 13.sp,
+                        fontFamily = GeneFontFamily,
+                        modifier = Modifier.padding(start = 4.dp, bottom = 4.dp)
                     )
-                )
+                }
+                Box(
+                    modifier = Modifier
+                        .widthIn(max = 280.dp)
+                        .clip(bubbleShape)
+                        .background(colors.bubbleAi)
+                        .border(1.dp, colors.controlBorder, bubbleShape)
+                        .combinedClickable(onClick = {}, onLongClick = onLongPress)
+                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (quotedMessage != null) {
+                            InlineReplyQuote(
+                                colors = colors,
+                                author = quotedSpeakerName ?: "Message",
+                                preview = quotedMessage.body,
+                                onUserSide = false
+                            )
+                        }
+                        Text(
+                            text = annotated,
+                            color = colors.textPrimary,
+                            fontSize = 17.sp,
+                            lineHeight = 24.sp,
+                            fontFamily = GeneFontFamily,
+                            onTextLayout = { textLayout = it },
+                            modifier = Modifier.drawMentionChips(
+                                annotated = annotated,
+                                layoutResult = textLayout,
+                                background = chipBg
+                            )
+                        )
+                    }
+                }
             }
         }
     }
@@ -648,10 +735,10 @@ private fun ReplyComposerBar(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(GeneRadius.md))
+            .clip(RoundedCornerShape(16.dp))
             .background(colors.surface)
-            .border(0.5.dp, colors.border.copy(alpha = 0.55f), RoundedCornerShape(GeneRadius.md))
-            .padding(start = 10.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+            .border(1.dp, colors.controlBorder, RoundedCornerShape(16.dp))
+            .padding(start = 12.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
@@ -677,7 +764,6 @@ private fun ReplyComposerBar(
                     "Replying to $author",
                     color = colors.accent,
                     fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
                     fontFamily = GeneFontFamily,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -692,14 +778,18 @@ private fun ReplyComposerBar(
                 overflow = TextOverflow.Ellipsis
             )
         }
-        GeneBarAction(
-            onClick = onDismiss,
-            muted = true,
-            colors = colors,
-            contentDescription = "Cancel reply",
-            size = 36.dp
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .clip(CircleShape)
+                .clickable(
+                    onClick = onDismiss,
+                    indication = null,
+                    interactionSource = remember { MutableInteractionSource() }
+                ),
+            contentAlignment = Alignment.Center
         ) {
-            Icon(Icons.Outlined.Close, null, tint = colors.textSecondary, modifier = Modifier.size(16.dp))
+            Icon(Icons.Outlined.Close, null, tint = colors.textSecondary, modifier = Modifier.size(18.dp))
         }
     }
 }
@@ -714,10 +804,10 @@ private fun InlineReplyQuote(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(12.dp))
             .background(
-                if (onUserSide) colors.bg.copy(alpha = 0.55f)
-                else colors.pill
+                if (onUserSide) colors.bg.copy(alpha = 0.45f)
+                else colors.elevated.copy(alpha = 0.55f)
             )
             .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.Top
@@ -736,7 +826,6 @@ private fun InlineReplyQuote(
                 author,
                 color = colors.accent,
                 fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
                 fontFamily = GeneFontFamily,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
