@@ -21,10 +21,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -36,7 +34,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tom7.gene.data.GeneDatabase
@@ -45,15 +42,14 @@ import com.tom7.gene.data.Person
 import com.tom7.gene.data.TRANSCRIPTION_PENDING
 import com.tom7.gene.data.TRANSCRIPTION_UNAVAILABLE
 import com.tom7.gene.data.TYPE_AUDIO
-import com.tom7.gene.ui.common.GeneGlassIconButton
+import com.tom7.gene.ui.common.GrokBackButton
+import com.tom7.gene.ui.common.GrokChromeBtnSize
+import com.tom7.gene.ui.common.GrokChromeIconSize
+import com.tom7.gene.ui.common.GrokCircleButton
 import com.tom7.gene.ui.common.asDate
 import com.tom7.gene.ui.common.geneCardSurface
-import com.tom7.gene.ui.common.geneHazeSource
-import com.tom7.gene.ui.common.rememberGeneHazeState
 import com.tom7.gene.ui.theme.GeneFontFamily
 import com.tom7.gene.ui.theme.GeneRadius
-import com.tom7.gene.ui.theme.GeneSpace
-import com.tom7.gene.ui.theme.NotionDarkBg
 import com.tom7.gene.ui.theme.rememberGeneColors
 
 private val ButtonShape = RoundedCornerShape(GeneRadius.sm)
@@ -65,9 +61,7 @@ fun MemoryDetailScreen(
     db: GeneDatabase,
     onBack: () -> Unit
 ) {
-    val dark = MaterialTheme.colorScheme.background == NotionDarkBg
-    val colors = rememberGeneColors(dark)
-    val hazeState = rememberGeneHazeState()
+    val colors = rememberGeneColors(true)
     val context = LocalContext.current
     var player by remember { mutableStateOf<MediaPlayer?>(null) }
     var playing by remember { mutableStateOf(false) }
@@ -89,9 +83,8 @@ fun MemoryDetailScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .geneHazeSource(hazeState)
                 .statusBarsPadding()
-                .padding(top = 56.dp)
+                .padding(top = 58.dp)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 32.dp),
@@ -152,7 +145,6 @@ fun MemoryDetailScreen(
                             text = if (playing) "Pause recording" else "Play recording",
                             color = if (playing) colors.textPrimary else colors.onPillActive,
                             fontSize = 15.sp,
-                            fontWeight = FontWeight.SemiBold,
                             fontFamily = GeneFontFamily
                         )
                     }
@@ -168,7 +160,6 @@ fun MemoryDetailScreen(
                 color = colors.textPrimary,
                 fontSize = 17.sp,
                 lineHeight = 26.sp,
-                fontWeight = FontWeight.Medium,
                 fontFamily = GeneFontFamily
             )
 
@@ -188,36 +179,33 @@ fun MemoryDetailScreen(
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
                 .statusBarsPadding()
-                .padding(horizontal = GeneSpace.sm, vertical = 6.dp),
+                .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(GeneSpace.xs)
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            GeneGlassIconButton(
-                colors = colors,
-                hazeState = hazeState,
-                onClick = onBack,
-                contentDescription = "Back"
-            ) {
-                Icon(Icons.Outlined.ArrowBack, contentDescription = null, tint = colors.textPrimary, modifier = Modifier.size(18.dp))
-            }
+            GrokBackButton(onClick = onBack, colors = colors)
             Text(
                 text = memoryTypeLabel(memory.type),
                 color = colors.textPrimary,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.SemiBold,
+                fontSize = 18.sp,
                 fontFamily = GeneFontFamily,
                 modifier = Modifier.weight(1f)
             )
-            GeneGlassIconButton(
-                colors = colors,
-                hazeState = hazeState,
+            GrokCircleButton(
                 onClick = {
                     db.deleteInteraction(memory.id)
                     onBack()
                 },
+                colors = colors,
+                size = GrokChromeBtnSize,
                 contentDescription = "Delete memory"
             ) {
-                Icon(Icons.Outlined.DeleteOutline, contentDescription = null, tint = colors.danger, modifier = Modifier.size(18.dp))
+                Icon(
+                    Icons.Outlined.DeleteOutline,
+                    contentDescription = null,
+                    tint = colors.danger,
+                    modifier = Modifier.size(GrokChromeIconSize)
+                )
             }
         }
     }

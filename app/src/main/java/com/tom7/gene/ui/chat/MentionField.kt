@@ -126,16 +126,52 @@ object MentionField {
         )
     }
 
+    fun insertEveryone(
+        current: TextFieldValue,
+        members: List<Person>,
+        chipColor: Color,
+        chipBackground: Color
+    ): TextFieldValue {
+        val text = current.text
+        if (MentionParser.containsEveryone(text)) return current
+        val next = MentionParser.applyEveryone(text)
+        val cursor = next.length
+        return TextFieldValue(
+            annotatedString = annotate(next, members, chipColor, chipBackground),
+            selection = TextRange(cursor.coerceIn(0, next.length))
+        )
+    }
+
     private data class MentionRange(val start: Int, val end: Int, val personId: Long)
 
     private fun mentionRanges(text: String, members: List<Person>): List<MentionRange> {
-        if (text.isBlank() || members.isEmpty()) return emptyList()
-        val sorted = members
-            .filter { !it.isSelf && it.name.isNotBlank() }
-            .sortedByDescending { it.name.length }
+        if (text.isBlank()) return emptyList()
         val lower = text.lowercase()
         val occupied = BooleanArray(text.length)
         val result = mutableListOf<MentionRange>()
+
+        // @everyone first
+        run {
+            val needle = "@${MentionParser.EVERYONE}"
+            var from = 0
+            while (true) {
+                val at = lower.indexOf(needle, from)
+                if (at < 0) break
+                val end = at + needle.length
+                val free = (at until end).none { occupied[it] }
+                val beforeOk = at == 0 || !lower[at - 1].isLetterOrDigit()
+                val afterOk = end >= lower.length || !lower[end].isLetterOrDigit()
+                if (free && beforeOk && afterOk) {
+                    for (i in at until end) occupied[i] = true
+                    result.add(MentionRange(at, end, -1L))
+                }
+                from = at + 1
+            }
+        }
+
+        val sorted = members
+            .filter { !it.isSelf && it.name.isNotBlank() }
+            .sortedByDescending { it.name.length }
         for (person in sorted) {
             val needle = "@${person.name.trim()}".lowercase()
             var from = 0

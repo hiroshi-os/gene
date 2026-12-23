@@ -20,7 +20,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.DeleteOutline
@@ -30,7 +29,6 @@ import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -49,7 +47,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -57,19 +54,15 @@ import com.tom7.gene.data.ChatSession
 import com.tom7.gene.data.GeneDatabase
 import com.tom7.gene.data.Person
 import com.tom7.gene.ui.common.GeneBarAction
+import com.tom7.gene.ui.common.GeneDropdownMenu
 import com.tom7.gene.ui.common.GeneEmptyHint
-import com.tom7.gene.ui.common.GeneGlassDropdownMenu
-import com.tom7.gene.ui.common.GeneGlassIconButton
-import com.tom7.gene.ui.common.NotionSectionHeader
-import com.tom7.gene.ui.common.geneGlassMenuItemColors
-import com.tom7.gene.ui.common.geneHazeSource
-import com.tom7.gene.ui.common.rememberGeneHazeState
+import com.tom7.gene.ui.common.GeneMenuItem
+import com.tom7.gene.ui.common.GrokBackButton
+import com.tom7.gene.ui.common.GrokSectionLabel
 import com.tom7.gene.ui.theme.GeneColors
 import com.tom7.gene.ui.theme.GeneFontFamily
 import com.tom7.gene.ui.theme.GeneRadius
-import com.tom7.gene.ui.theme.GeneSpace
 import com.tom7.gene.ui.theme.rememberGeneColors
-import dev.chrisbanes.haze.HazeState
 
 private val PreviewCardShape = RoundedCornerShape(GeneRadius.md)
 private val IconTileShape = RoundedCornerShape(GeneRadius.xs)
@@ -114,7 +107,7 @@ fun ChatPreviewCard(session: ChatSession, onClick: () -> Unit) {
                 session.title,
                 color = colors.textPrimary,
                 fontSize = 13.sp,
-                fontWeight = FontWeight.Medium,
+                fontFamily = GeneFontFamily,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 lineHeight = 16.sp
@@ -155,7 +148,6 @@ fun ChatPreviewMoreCard(onClick: () -> Unit) {
             "Load more",
             color = colors.onPillActive,
             fontSize = 14.sp,
-            fontWeight = FontWeight.SemiBold,
             fontFamily = GeneFontFamily
         )
     }
@@ -169,9 +161,7 @@ fun AllChatsScreen(
     onBack: () -> Unit,
     onOpenChat: (Long) -> Unit
 ) {
-    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val colors = rememberGeneColors(dark)
-    val hazeState = rememberGeneHazeState()
+    val colors = rememberGeneColors(true)
     var refresh by remember { mutableStateOf(0) }
     val sessions = remember(refresh) { db.sessions(person.id) }
 
@@ -183,9 +173,8 @@ fun AllChatsScreen(
         LazyColumn(
             Modifier
                 .fillMaxSize()
-                .geneHazeSource(hazeState)
                 .statusBarsPadding()
-                .padding(top = 56.dp),
+                .padding(top = 58.dp),
             verticalArrangement = Arrangement.spacedBy(0.dp)
         ) {
             item {
@@ -194,17 +183,18 @@ fun AllChatsScreen(
                         "Chats",
                         color = colors.textPrimary,
                         fontSize = 26.sp,
-                        fontWeight = FontWeight.Bold
+                        fontFamily = GeneFontFamily
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(
                         "Saved conversations with ${person.name}",
                         color = colors.textSecondary,
-                        fontSize = 14.sp
+                        fontSize = 14.sp,
+                        fontFamily = GeneFontFamily
                     )
                 }
                 Spacer(Modifier.height(10.dp))
-                NotionSectionHeader(title = "All chats", colors = colors)
+                GrokSectionLabel("All chats", colors, Modifier.padding(horizontal = 14.dp))
             }
             if (sessions.isEmpty()) {
                 item {
@@ -216,7 +206,6 @@ fun AllChatsScreen(
                     session = session,
                     db = db,
                     colors = colors,
-                    hazeState = hazeState,
                     onClick = { onOpenChat(session.id) },
                     onChanged = { refresh++ }
                 )
@@ -229,24 +218,16 @@ fun AllChatsScreen(
                 .align(Alignment.TopStart)
                 .fillMaxWidth()
                 .statusBarsPadding()
-                .padding(horizontal = GeneSpace.sm, vertical = 6.dp),
+                .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            GeneGlassIconButton(
-                colors = colors,
-                hazeState = hazeState,
-                onClick = onBack,
-                contentDescription = "Back"
-            ) {
-                Icon(Icons.Outlined.ArrowBack, null, tint = colors.textPrimary, modifier = Modifier.size(18.dp))
-            }
+            GrokBackButton(onClick = onBack, colors = colors)
             Text(
                 person.name,
                 color = colors.textSecondary,
                 fontSize = 14.sp,
-                fontWeight = FontWeight.Medium,
                 fontFamily = GeneFontFamily,
-                modifier = Modifier.padding(start = GeneSpace.sm),
+                modifier = Modifier.padding(start = 10.dp),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -261,8 +242,7 @@ fun SessionRow(
     db: GeneDatabase,
     onClick: () -> Unit,
     onChanged: () -> Unit,
-    colors: GeneColors = rememberGeneColors(MaterialTheme.colorScheme.background.luminance() < 0.5f),
-    hazeState: HazeState? = null
+    colors: GeneColors = rememberGeneColors(MaterialTheme.colorScheme.background.luminance() < 0.5f)
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     var renameOpen by remember { mutableStateOf(false) }
@@ -297,7 +277,7 @@ fun SessionRow(
                     session.title,
                     color = colors.textPrimary,
                     fontSize = 15.sp,
-                    fontWeight = FontWeight.Medium,
+                    fontFamily = GeneFontFamily,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false)
@@ -322,30 +302,29 @@ fun SessionRow(
             ) {
                 Icon(Icons.Outlined.MoreHoriz, null, tint = colors.textTertiary, modifier = Modifier.size(18.dp))
             }
-            GeneGlassDropdownMenu(
+            GeneDropdownMenu(
                 expanded = menuOpen,
                 onDismissRequest = { menuOpen = false },
-                colors = colors,
-                hazeState = hazeState
+                colors = colors
             ) {
-                val itemColors = geneGlassMenuItemColors(colors)
-                DropdownMenuItem(
-                    text = { Text(if (session.favorite) "Unfavorite" else "Favorite") },
-                    leadingIcon = { Icon(if (session.favorite) Icons.Outlined.Star else Icons.Outlined.StarBorder, null) },
-                    colors = itemColors,
-                    onClick = { db.setSessionFavorite(session.id, !session.favorite); menuOpen = false; onChanged() }
+                GeneMenuItem(
+                    text = if (session.favorite) "Unfavorite" else "Favorite",
+                    onClick = { db.setSessionFavorite(session.id, !session.favorite); menuOpen = false; onChanged() },
+                    colors = colors,
+                    leadingIcon = if (session.favorite) Icons.Outlined.Star else Icons.Outlined.StarBorder
                 )
-                DropdownMenuItem(
-                    text = { Text("Rename") },
-                    leadingIcon = { Icon(Icons.Outlined.Edit, null) },
-                    colors = itemColors,
-                    onClick = { menuOpen = false; renameOpen = true }
+                GeneMenuItem(
+                    text = "Rename",
+                    onClick = { menuOpen = false; renameOpen = true },
+                    colors = colors,
+                    leadingIcon = Icons.Outlined.Edit
                 )
-                DropdownMenuItem(
-                    text = { Text("Delete") },
-                    leadingIcon = { Icon(Icons.Outlined.DeleteOutline, null) },
-                    colors = itemColors,
-                    onClick = { db.deleteSession(session.id); menuOpen = false; onChanged() }
+                GeneMenuItem(
+                    text = "Delete",
+                    onClick = { db.deleteSession(session.id); menuOpen = false; onChanged() },
+                    colors = colors,
+                    leadingIcon = Icons.Outlined.DeleteOutline,
+                    destructive = true
                 )
             }
         }
@@ -364,7 +343,7 @@ fun SessionRow(
                     .padding(bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                Text("Rename chat", color = colors.textPrimary, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                Text("Rename chat", color = colors.textPrimary, fontSize = 18.sp, fontFamily = GeneFontFamily)
                 OutlinedTextField(
                     value = renameText,
                     onValueChange = { renameText = it },

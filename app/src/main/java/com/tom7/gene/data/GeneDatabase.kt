@@ -61,7 +61,22 @@ data class ChatMessage(
     val speakerPersonId: Long? = null,
     val replyToMessageId: Long? = null
 )
+
+data class GroupRoutine(
+    val id: Long,
+    val sessionId: Long,
+    val title: String,
+    val body: String,
+    val createdAt: Long
+)
 data class ImportSummary(val peopleCount: Int, val memoryCount: Int, val sessionCount: Int, val messageCount: Int)
+
+data class UsageStats(
+    val peopleCount: Int,
+    val memoryCount: Int,
+    val sessionCount: Int,
+    val messageCount: Int
+)
 
 /** Undirected link between two people with a relationship label (friend, sibling, …). */
 data class Relationship(
@@ -72,13 +87,14 @@ data class Relationship(
     val createdAt: Long
 )
 
-class GeneDatabase(context: Context) : SQLiteOpenHelper(context, "gene.db", null, 13) {
+class GeneDatabase(context: Context) : SQLiteOpenHelper(context, "gene.db", null, 14) {
     override fun onConfigure(db: SQLiteDatabase) { db.setForeignKeyConstraintsEnabled(true) }
 
     override fun onCreate(db: SQLiteDatabase) {
         createPeopleAndMemories(db)
         createSessions(db)
         createRelationships(db)
+        createGroupRoutines(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -123,6 +139,7 @@ class GeneDatabase(context: Context) : SQLiteOpenHelper(context, "gene.db", null
         if (oldVersion < 13) {
             db.execSQL("ALTER TABLE messages ADD COLUMN reply_to_message_id INTEGER")
         }
+        if (oldVersion < 14) createGroupRoutines(db)
     }
 
     private fun createPeopleAndMemories(db: SQLiteDatabase) {
@@ -166,7 +183,26 @@ class GeneDatabase(context: Context) : SQLiteOpenHelper(context, "gene.db", null
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_session_members_person ON session_members(person_id)")
     }
 
-    fun addPerson(name: String, note: String = "", isSelf: Boolean = false): Long {
+    private fun createGroupRoutines(db: SQLiteDatabase) {
+        db.execSQL(
+            """CREATE TABLE IF NOT EXISTS group_routines (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                session_id INTEGER NOT NULL,
+                title TEXT NOT NULL,
+                body TEXT NOT NULL DEFAULT '',
+                created_at INTEGER NOT NULL,
+                FOREIGN KEY(session_id) REFERENCES sessions(id) ON DELETE CASCADE
+            )"""
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_group_routines_session ON group_routines(session_id, created_at DESC)")
+    }
+
+    fun addPerson(
+        name: String,
+        note: String = "",
+        isSelf: Boolean = false,
+        avatar: String? = null
+    ): Long {
         val now = System.currentTimeMillis()
         return writableDatabase.insert(
             "people",
@@ -177,6 +213,7 @@ class GeneDatabase(context: Context) : SQLiteOpenHelper(context, "gene.db", null
                 put("created_at", now)
                 put("last_seen", now)
                 put("is_self", if (isSelf) 1 else 0)
+                if (!avatar.isNullOrBlank()) put("avatar", avatar)
             }
         )
     }
@@ -186,6 +223,19 @@ class GeneDatabase(context: Context) : SQLiteOpenHelper(context, "gene.db", null
         selfPerson()?.let { return it }
         val id = addPerson(name = "You", note = "Notes about yourself", isSelf = true)
         return person(id)!!
+    }
+
+    fun usageStats(): UsageStats {
+        fun count(table: String): Int =
+            readableDatabase.rawQuery("SELECT COUNT(*) FROM $table", null).use { c ->
+                if (c.moveToFirst()) c.getInt(0) else 0
+            }
+        return UsageStats(
+            peopleCount = count("people"),
+            memoryCount = count("interactions"),
+            sessionCount = count("sessions"),
+            messageCount = count("messages")
+        )
     }
 
     fun selfPerson(): Person? = readableDatabase.rawQuery(
@@ -198,6 +248,14 @@ class GeneDatabase(context: Context) : SQLiteOpenHelper(context, "gene.db", null
 
     fun setPersonFavorite(personId: Long, favorite: Boolean) { writableDatabase.update("people", ContentValues().apply { put("favorite", if (favorite) 1 else 0) }, "id = ?", arrayOf(personId.toString())) }
     fun updatePersonName(personId: Long, name: String) { writableDatabase.update("people", ContentValues().apply { put("name", name.trim()) }, "id = ?", arrayOf(personId.toString())) }
+    fun updatePersonNote(personId: Long, note: String) {
+        writableDatabase.update(
+            "people",
+            ContentValues().apply { put("note", note.trim()) },
+            "id = ?",
+            arrayOf(personId.toString())
+        )
+    }
 
     fun deletePerson(id: Long): Boolean {
         if (person(id)?.isSelf == true) return false
@@ -480,6 +538,91 @@ class GeneDatabase(context: Context) : SQLiteOpenHelper(context, "gene.db", null
         arrayOf(sessionId.toString())
     ).use { c -> buildList { while (c.moveToNext()) add(readPerson(c)) } }
 
+    fun addSessionMember(sessionId: Long, personId: Long): Boolean {
+        if (personId <= 0 || sessionId <= 0) return false
+        val row = writableDatabase.insertWithOnConflict(
+            "session_members",
+            null,
+            ContentValues().apply {
+                put("session_id", sessionId)
+                put("person_id", personId)
+            },
+            SQLiteDatabase.CONFLICT_IGNORE
+        )
+        if (row >= 0) {
+            writableDatabase.update(
+                "sessions",
+                ContentValues().apply { put("updated_at", System.currentTimeMillis()) },
+                "id = ?",
+                arrayOf(sessionId.toString())
+            )
+            refreshGroupTitleFromMembers(sessionId)
+        }
+        return row >= 0
+    }
+
+    fun removeSessionMember(sessionId: Long, personId: Long): Boolean {
+        val members = sessionMembers(sessionId)
+        if (members.size <= 2) return false
+        val n = writableDatabase.delete(
+            "session_members",
+            "session_id = ? AND person_id = ?",
+            arrayOf(sessionId.toString(), personId.toString())
+        )
+        if (n > 0) refreshGroupTitleFromMembers(sessionId)
+        return n > 0
+    }
+
+    private fun refreshGroupTitleFromMembers(sessionId: Long) {
+        val session = session(sessionId) ?: return
+        if (!session.isGroup) return
+        val names = sessionMembers(sessionId).joinToString(", ") { it.name }
+        if (names.isBlank()) return
+        // Only auto-rename when title still looks like a member list / default
+        val looksAuto = session.title == "Group chat" ||
+            session.title.split(",").size >= 2 ||
+            sessionMembers(sessionId).any { session.title.contains(it.name, ignoreCase = true) }
+        if (looksAuto) updateSessionTitle(sessionId, names.take(60))
+    }
+
+    fun groupRoutines(sessionId: Long): List<GroupRoutine> = readableDatabase.rawQuery(
+        "SELECT id, session_id, title, body, created_at FROM group_routines WHERE session_id = ? ORDER BY created_at DESC",
+        arrayOf(sessionId.toString())
+    ).use { c ->
+        buildList {
+            while (c.moveToNext()) {
+                add(
+                    GroupRoutine(
+                        id = c.getLong(0),
+                        sessionId = c.getLong(1),
+                        title = c.getString(2),
+                        body = c.getString(3),
+                        createdAt = c.getLong(4)
+                    )
+                )
+            }
+        }
+    }
+
+    fun addGroupRoutine(sessionId: Long, title: String, body: String = ""): Long {
+        val clean = title.trim()
+        if (clean.isBlank()) return -1L
+        return writableDatabase.insert(
+            "group_routines",
+            null,
+            ContentValues().apply {
+                put("session_id", sessionId)
+                put("title", clean.take(80))
+                put("body", body.trim())
+                put("created_at", System.currentTimeMillis())
+            }
+        )
+    }
+
+    fun deleteGroupRoutine(id: Long) {
+        writableDatabase.delete("group_routines", "id = ?", arrayOf(id.toString()))
+    }
+
     fun updateSessionTitle(sessionId: Long, title: String) { writableDatabase.update("sessions", ContentValues().apply { put("title", title.trim().take(60)); put("updated_at", System.currentTimeMillis()) }, "id = ?", arrayOf(sessionId.toString())) }
     fun setSessionFavorite(sessionId: Long, favorite: Boolean) { writableDatabase.update("sessions", ContentValues().apply { put("favorite", if (favorite) 1 else 0); put("updated_at", System.currentTimeMillis()) }, "id = ?", arrayOf(sessionId.toString())) }
     fun deleteSession(sessionId: Long) {
@@ -583,6 +726,23 @@ class GeneDatabase(context: Context) : SQLiteOpenHelper(context, "gene.db", null
         "SELECT id, session_id, role, body, created_at, confidence, reference_ids, speaker_person_id, reply_to_message_id FROM messages WHERE session_id = ? ORDER BY created_at ASC",
         arrayOf(sessionId.toString())
     ).use { c -> buildList { while (c.moveToNext()) add(readMessage(c)) } }
+
+    /** Latest message body + timestamp for a session, or null if empty. */
+    fun lastMessagePreview(sessionId: Long): Pair<String, Long>? = readableDatabase.rawQuery(
+        "SELECT body, created_at FROM messages WHERE session_id = ? ORDER BY created_at DESC LIMIT 1",
+        arrayOf(sessionId.toString())
+    ).use { c ->
+        if (c.moveToFirst()) c.getString(0) to c.getLong(1) else null
+    }
+
+    /** Latest 1:1 session for a person, or null. */
+    fun latestSessionForPerson(personId: Long): ChatSession? = readableDatabase.rawQuery(
+        """SELECT s.id, s.person_id, s.title, s.created_at, s.updated_at, COUNT(m.id), s.favorite, s.mode, s.is_group
+           FROM sessions s LEFT JOIN messages m ON s.id = m.session_id
+           WHERE s.person_id = ? AND s.is_group = 0
+           GROUP BY s.id ORDER BY s.updated_at DESC LIMIT 1""",
+        arrayOf(personId.toString())
+    ).use { c -> if (c.moveToFirst()) readSession(c) else null }
 
     fun recentMessagesFromOtherSessions(personId: Long, excludedSessionId: Long, limit: Int = 8): List<ChatMessage> =
         readableDatabase.rawQuery(

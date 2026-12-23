@@ -1,10 +1,11 @@
 package com.tom7.gene.ui.home
 
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,32 +21,20 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AccountCircle
-import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material.icons.outlined.EditNote
-import androidx.compose.material.icons.outlined.Face
-import androidx.compose.material.icons.outlined.Groups
+import androidx.compose.material.icons.outlined.FilterList
 import androidx.compose.material.icons.outlined.Hub
-import androidx.compose.material.icons.outlined.Person
-import androidx.compose.material.icons.outlined.PushPin
+import androidx.compose.material.icons.outlined.PersonOutline
 import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.Star
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -59,41 +48,49 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tom7.gene.data.GeneDatabase
 import com.tom7.gene.data.Person
-import com.tom7.gene.data.SessionWithPerson
-import com.tom7.gene.ui.common.GeneBarAction
-import com.tom7.gene.ui.common.GeneGlassInputBar
-import com.tom7.gene.ui.common.MemojiAvatar
-import com.tom7.gene.ui.common.MemojiConfig
-import com.tom7.gene.ui.common.MemojiMakerSheet
-import com.tom7.gene.ui.common.NotionAcrylicDock
-import com.tom7.gene.ui.common.NotionListRow
-import com.tom7.gene.ui.common.NotionRecentCard
-import com.tom7.gene.ui.common.NotionSectionHeader
-import com.tom7.gene.ui.common.NotionTopChrome
-import com.tom7.gene.ui.common.asRelativeTime
-import com.tom7.gene.ui.common.geneHazeSource
-import com.tom7.gene.ui.common.rememberGeneHazeState
+import com.tom7.gene.ui.common.BlobAvatar
+import com.tom7.gene.ui.common.BlobConfig
+import com.tom7.gene.ui.common.GeneDropdownMenu
+import com.tom7.gene.ui.common.GeneMenuItem
+import com.tom7.gene.ui.common.GrokCircleButton
+import com.tom7.gene.ui.common.personBlob
 import com.tom7.gene.ui.theme.GeneColors
 import com.tom7.gene.ui.theme.GeneFontFamily
-import com.tom7.gene.ui.theme.GeneSpace
+import com.tom7.gene.ui.theme.GeneRadius
 import com.tom7.gene.ui.theme.rememberGeneColors
-import dev.chrisbanes.haze.HazeState
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
 
-@OptIn(ExperimentalMaterial3Api::class)
+private val HomeHeaderBtn = 44.dp
+private val HomeHeaderIcon = 24.dp
+private val HomeAvatar = 50.dp
+private val HomeRowHPad = 18.dp
+private val HomeRowVPad = 14.dp
+
+private data class HomeRow(
+    val key: String,
+    val title: String,
+    val preview: String,
+    val timeMs: Long,
+    val blob: BlobConfig,
+    val secondaryBlob: BlobConfig? = null,
+    val tag: String? = null,
+    val kindLabel: String? = null, // "Bot" / "Group Chat" / "Message" in search
+    val isGroup: Boolean,
+    val personId: Long?,
+    val sessionId: Long?
+)
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun HomeScreen(
     people: List<Person>,
@@ -104,778 +101,459 @@ fun HomeScreen(
     onSettings: () -> Unit,
     onSearch: () -> Unit = {},
     onSelf: () -> Unit,
-    onPersonCreated: (String, String) -> Unit,
+    onCreateNewBot: () -> Unit,
     onRefresh: () -> Unit,
     onOpenChat: (personId: Long, sessionId: Long?) -> Unit = { _, _ -> },
     onOpenGroupChat: (sessionId: Long) -> Unit = {},
     onStartGroupChat: (memberIds: List<Long>) -> Unit = {},
+    onCreateGroupChat: () -> Unit = {},
     onOpenGraph: () -> Unit = {},
     onCapturePerson: (personId: Long) -> Unit = {},
     onAskPerson: (personId: Long) -> Unit = {},
     db: GeneDatabase? = null
 ) {
-    var showNewPerson by remember { mutableStateOf(false) }
-    var showCapturePicker by remember { mutableStateOf(false) }
-    var showChatPicker by remember { mutableStateOf(false) }
-    var showGroupPicker by remember { mutableStateOf(false) }
-    var favoritesExpanded by remember { mutableStateOf(true) }
-    var allExpanded by remember { mutableStateOf(true) }
+    // Home is always the Grokbot dark list — match screenshot colors exactly
+    val colors = rememberGeneColors(true)
+    val self = remember(db) { db?.getOrCreateSelf() }
 
-    var personForMemoji by remember { mutableStateOf<Person?>(null) }
-    var selectedPersonForAction by remember { mutableStateOf<Person?>(null) }
-    var editingPerson by remember { mutableStateOf<Person?>(null) }
+    var searching by remember { mutableStateOf(false) }
+    var query by remember { mutableStateOf("") }
+    var plusOpen by remember { mutableStateOf(false) }
+    var showChatPicker by remember { mutableStateOf(false) }
     var personToDelete by remember { mutableStateOf<Person?>(null) }
 
-    val colors = rememberGeneColors(dark)
-    val hazeState = rememberGeneHazeState()
-    val self = remember(db) { db?.getOrCreateSelf() }
-    val captureTargets = remember(people, self) {
-        listOfNotNull(self) + people
+    val rows = remember(people, db, query, searching) {
+        buildHomeRows(db, people, query.trim(), searching)
     }
-    val allSessions = remember(people, selectedTab) { db?.allSessions().orEmpty() }
-    val favorites = remember(people) { people.filter { it.favorite } }
-    val recentPeople = remember(people) { people.sortedByDescending { it.lastSeen }.take(8) }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(colors.bg)
     ) {
-        Box(Modifier.fillMaxSize().geneHazeSource(hazeState)) {
-            if (selectedTab == 0) {
-                PeopleHomeContent(
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding(),
+            contentPadding = PaddingValues(
+                top = 72.dp,
+                bottom = 40.dp
+            )
+        ) {
+            if (rows.isEmpty()) {
+                item {
+                    Text(
+                        if (searching && query.isNotBlank()) "No results" else "No chats yet",
+                        color = colors.textTertiary,
+                        fontSize = 17.sp,
+                        fontFamily = GeneFontFamily,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 80.dp, start = 24.dp, end = 24.dp)
+                    )
+                }
+            }
+            items(rows, key = { it.key }) { row ->
+                HomeChatRow(
+                    row = row,
                     colors = colors,
-                    recent = recentPeople,
-                    favorites = favorites,
-                    people = people,
-                    favoritesExpanded = favoritesExpanded,
-                    allExpanded = allExpanded,
-                    onToggleFavorites = { favoritesExpanded = !favoritesExpanded },
-                    onToggleAll = { allExpanded = !allExpanded },
-                    searchQuery = "",
-                    onPerson = onPerson,
-                    onCapture = onCapturePerson,
-                    onChat = { onOpenChat(it, null) },
-                    onLongPress = { selectedPersonForAction = it },
-                    onOpenGraph = onOpenGraph,
-                    onOpenSelf = onSelf
-                )
-            } else {
-                ChatsHomeContent(
-                    colors = colors,
-                    sessions = allSessions,
-                    searchQuery = "",
-                    onOpenChat = { pid, sid -> onOpenChat(pid, sid) },
-                    onOpenGroupChat = onOpenGroupChat,
-                    onStartChat = {
+                    searching = searching,
+                    onClick = {
                         when {
-                            captureTargets.isEmpty() -> showNewPerson = true
-                            captureTargets.size == 1 -> onOpenChat(captureTargets.first().id, null)
-                            else -> showChatPicker = true
+                            row.isGroup && row.sessionId != null -> onOpenGroupChat(row.sessionId)
+                            row.personId != null -> onOpenChat(row.personId, row.sessionId)
                         }
                     },
-                    onStartGroupChat = {
-                        if (people.size < 2) showNewPerson = true
-                        else showGroupPicker = true
+                    onLongClick = {
+                        row.personId?.let { onPerson(it) }
                     }
                 )
             }
         }
 
-        Column(
+        // Header — profile outline | spacer | search | graph | plus
+        Row(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
                 .statusBarsPadding()
-                .padding(bottom = 4.dp)
+                .padding(horizontal = HomeRowHPad, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            NotionTopChrome(
-                colors = colors,
-                selectedTab = selectedTab,
-                onTabSelected = onTabSelected,
-                onSettings = onSettings,
-                onNewPerson = { showNewPerson = true },
-                onSelf = onSelf,
-                selfName = self?.name ?: "You",
-                hazeState = hazeState
-            )
-        }
-
-        NotionAcrylicDock(
-            colors = colors,
-            hazeState = hazeState,
-            onSearch = onSearch,
-            onCapture = {
-                when {
-                    captureTargets.isEmpty() -> showNewPerson = true
-                    captureTargets.size == 1 -> onCapturePerson(captureTargets.first().id)
-                    else -> showCapturePicker = true
+            if (searching) {
+                GrokCircleButton(
+                    onClick = {
+                        searching = false
+                        query = ""
+                    },
+                    colors = colors,
+                    size = HomeHeaderBtn,
+                    contentDescription = "Close search"
+                ) {
+                    Icon(Icons.Outlined.Close, null, tint = colors.textPrimary, modifier = Modifier.size(HomeHeaderIcon))
                 }
-            },
-            onChat = {
-                when {
-                    captureTargets.isEmpty() -> showNewPerson = true
-                    captureTargets.size == 1 -> onOpenChat(captureTargets.first().id, null)
-                    else -> showChatPicker = true
-                }
-            },
-            modifier = Modifier.align(Alignment.BottomCenter)
-        )
-    }
 
-    if (showNewPerson) {
-        NewPersonSheet(colors, onDismiss = { showNewPerson = false }) { name, note ->
-            showNewPerson = false
-            onPersonCreated(name, note)
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(HomeHeaderBtn)
+                        .clip(RoundedCornerShape(GeneRadius.pill))
+                        .background(colors.control)
+                        .border(1.dp, colors.controlBorder, RoundedCornerShape(GeneRadius.pill))
+                        .padding(horizontal = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(Icons.Outlined.Search, null, tint = colors.textTertiary, modifier = Modifier.size(22.dp))
+                    val focus = remember { FocusRequester() }
+                    LaunchedEffect(Unit) { focus.requestFocus() }
+                    BasicTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        singleLine = true,
+                        textStyle = TextStyle(
+                            color = colors.textPrimary,
+                            fontSize = 17.sp,
+                            fontFamily = GeneFontFamily
+                        ),
+                        cursorBrush = SolidColor(colors.textPrimary),
+                        modifier = Modifier
+                            .weight(1f)
+                            .focusRequester(focus),
+                        decorationBox = { inner ->
+                            Box {
+                                if (query.isEmpty()) {
+                                    Text("Search", color = colors.textTertiary, fontSize = 17.sp, fontFamily = GeneFontFamily)
+                                }
+                                inner()
+                            }
+                        }
+                    )
+                }
+
+                GrokCircleButton(
+                    onClick = { },
+                    colors = colors,
+                    size = HomeHeaderBtn,
+                    contentDescription = "Filter"
+                ) {
+                    Icon(Icons.Outlined.FilterList, null, tint = colors.textPrimary, modifier = Modifier.size(HomeHeaderIcon))
+                }
+            } else {
+                // Outline-only profile — stroke ring, no fill blob
+                Box(
+                    modifier = Modifier
+                        .size(HomeHeaderBtn)
+                        .border(1.5.dp, androidx.compose.ui.graphics.Color(0xFF3A3A3A), CircleShape)
+                        .clickable(
+                            onClick = onSettings,
+                            indication = null,
+                            interactionSource = remember { MutableInteractionSource() }
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        Icons.Outlined.PersonOutline,
+                        contentDescription = "Profile",
+                        tint = androidx.compose.ui.graphics.Color(0xFF9A9A9A),
+                        modifier = Modifier.size(26.dp)
+                    )
+                }
+
+                Spacer(Modifier.weight(1f))
+
+                GrokCircleButton(
+                    onClick = { searching = true },
+                    colors = colors,
+                    size = HomeHeaderBtn,
+                    contentDescription = "Search"
+                ) {
+                    Icon(
+                        Icons.Outlined.Search,
+                        null,
+                        tint = androidx.compose.ui.graphics.Color.White,
+                        modifier = Modifier.size(HomeHeaderIcon)
+                    )
+                }
+
+                GrokCircleButton(
+                    onClick = onOpenGraph,
+                    colors = colors,
+                    size = HomeHeaderBtn,
+                    contentDescription = "Relationships"
+                ) {
+                    Icon(
+                        Icons.Outlined.Hub,
+                        null,
+                        tint = androidx.compose.ui.graphics.Color.White,
+                        modifier = Modifier.size(HomeHeaderIcon)
+                    )
+                }
+
+                Box {
+                    GrokCircleButton(
+                        onClick = { plusOpen = true },
+                        colors = colors,
+                        size = HomeHeaderBtn,
+                        contentDescription = "New"
+                    ) {
+                        Icon(
+                            Icons.Outlined.Add,
+                            null,
+                            tint = androidx.compose.ui.graphics.Color.White,
+                            modifier = Modifier.size(28.dp)
+                        )
+                    }
+                    GeneDropdownMenu(
+                        expanded = plusOpen,
+                        onDismissRequest = { plusOpen = false },
+                        colors = colors
+                    ) {
+                        GeneMenuItem(
+                            text = "New Bot",
+                            onClick = {
+                                plusOpen = false
+                                onCreateNewBot()
+                            },
+                            colors = colors
+                        )
+                        GeneMenuItem(
+                            text = "New Group Chat",
+                            onClick = {
+                                plusOpen = false
+                                if (people.size < 2) onCreateNewBot()
+                                else onCreateGroupChat()
+                            },
+                            colors = colors
+                        )
+                    }
+                }
+            }
         }
     }
-    if (showCapturePicker) {
-        PersonPickerSheet(
-            title = "Capture about…",
-            colors = colors,
-            people = captureTargets,
-            onDismiss = { showCapturePicker = false },
-            onPick = { showCapturePicker = false; onCapturePerson(it) }
-        )
-    }
+
     if (showChatPicker) {
-        PersonPickerSheet(
-            title = "Chat about…",
-            colors = colors,
-            people = captureTargets,
-            onDismiss = { showChatPicker = false },
-            onPick = { showChatPicker = false; onOpenChat(it, null) }
-        )
-    }
-    if (showGroupPicker) {
-        GroupMemberPickerSheet(
-            colors = colors,
-            people = people,
-            onDismiss = { showGroupPicker = false },
-            onCreate = { ids ->
-                showGroupPicker = false
-                onStartGroupChat(ids)
-            }
-        )
-    }
-
-    personForMemoji?.let { person ->
-        MemojiMakerSheet(
-            initialConfig = MemojiConfig.deserialize(person.avatar),
-            isDark = dark,
-            onDismiss = { personForMemoji = null },
-            onSave = { cfg ->
-                db?.updatePersonAvatar(person.id, cfg.serialize())
-                onRefresh()
-                personForMemoji = null
-            }
-        )
-    }
-
-    selectedPersonForAction?.let { person ->
-        PersonActionSheet(
-            person = person,
-            colors = colors,
-            onDismiss = { selectedPersonForAction = null },
-            onToggleFavorite = {
-                db?.setPersonFavorite(person.id, !person.favorite)
-                onRefresh()
-                selectedPersonForAction = null
-            },
-            onEdit = { editingPerson = person; selectedPersonForAction = null },
-            onCustomizeMemoji = { personForMemoji = person; selectedPersonForAction = null },
-            onCapture = { onCapturePerson(person.id); selectedPersonForAction = null },
-            onChat = { onOpenChat(person.id, null); selectedPersonForAction = null },
-            onDelete = { personToDelete = person; selectedPersonForAction = null }
-        )
-    }
-
-    editingPerson?.let { person ->
-        EditPersonDialog(person, colors, onDismiss = { editingPerson = null }) { newName ->
-            if (newName.isNotBlank()) {
-                db?.updatePersonName(person.id, newName)
-                onRefresh()
-            }
-            editingPerson = null
-        }
+        showChatPicker = false
     }
 
     personToDelete?.let { person ->
-        AlertDialog(
+        androidx.compose.material3.AlertDialog(
             onDismissRequest = { personToDelete = null },
-            title = { Text("Delete ${person.name}?", color = colors.textPrimary, fontWeight = FontWeight.Bold, fontFamily = GeneFontFamily) },
-            text = { Text("Removes all memories and chats for ${person.name}.", color = colors.textSecondary, fontFamily = GeneFontFamily) },
+            containerColor = colors.surface,
+            title = {
+                Text("Delete ${person.name}?", color = colors.textPrimary, fontSize = 20.sp, fontFamily = GeneFontFamily)
+            },
+            text = {
+                Text("Removes chats and memories.", color = colors.textSecondary, fontSize = 15.sp, fontFamily = GeneFontFamily)
+            },
             confirmButton = {
                 TextButton(onClick = {
                     if (db?.deletePerson(person.id) == true) onRefresh()
                     personToDelete = null
-                }) { Text("Delete", color = colors.danger, fontWeight = FontWeight.Bold) }
+                }) {
+                    Text("Delete", color = colors.danger, fontFamily = GeneFontFamily)
+                }
             },
             dismissButton = {
-                TextButton(onClick = { personToDelete = null }) { Text("Cancel", color = colors.textSecondary) }
-            },
-            containerColor = colors.surface
+                TextButton(onClick = { personToDelete = null }) {
+                    Text("Cancel", color = colors.textSecondary, fontFamily = GeneFontFamily)
+                }
+            }
         )
     }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun PeopleHomeContent(
+private fun HomeChatRow(
+    row: HomeRow,
     colors: GeneColors,
-    recent: List<Person>,
-    favorites: List<Person>,
-    people: List<Person>,
-    favoritesExpanded: Boolean,
-    allExpanded: Boolean,
-    onToggleFavorites: () -> Unit,
-    onToggleAll: () -> Unit,
-    searchQuery: String,
-    onPerson: (Long) -> Unit,
-    onCapture: (Long) -> Unit,
-    onChat: (Long) -> Unit,
-    onLongPress: (Person) -> Unit,
-    onOpenGraph: () -> Unit,
-    onOpenSelf: () -> Unit
-) {
-    val haptic = LocalHapticFeedback.current
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(top = 100.dp, bottom = 100.dp)
-    ) {
-        item {
-            Column(Modifier.padding(horizontal = GeneSpace.lg, vertical = GeneSpace.xs)) {
-                Text(
-                    "Gene",
-                    color = colors.textPrimary,
-                    fontSize = 28.sp,
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = GeneFontFamily,
-                    letterSpacing = (-0.5).sp
-                )
-                Text(
-                    "Capture · patterns · talk about someone",
-                    color = colors.textSecondary,
-                    fontSize = 13.sp,
-                    fontFamily = GeneFontFamily
-                )
-                Spacer(Modifier.height(14.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    ChatStartBento(
-                        title = "Relationships",
-                        subtitle = "People graph",
-                        icon = Icons.Outlined.Hub,
-                        colors = colors,
-                        filled = true,
-                        onClick = onOpenGraph,
-                        modifier = Modifier.weight(1f)
-                    )
-                    ChatStartBento(
-                        title = "You",
-                        subtitle = "Self profile",
-                        icon = Icons.Outlined.AccountCircle,
-                        colors = colors,
-                        filled = false,
-                        onClick = onOpenSelf,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-            }
-            Spacer(Modifier.height(12.dp))
-        }
-
-        if (recent.isNotEmpty()) {
-            item { NotionSectionHeader("Recents", colors) }
-            item {
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = GeneSpace.md, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    items(recent, key = { "r_${it.id}" }) { person ->
-                        NotionRecentCard(
-                            title = person.name,
-                            coverColor = colors.pastel(person.id.toInt()),
-                            colors = colors,
-                            onClick = { onPerson(person.id) },
-                            coverContent = { PersonAvatar(person, 52.dp, colors) },
-                            footerIcon = {
-                                Icon(Icons.Outlined.Person, null, tint = colors.textSecondary, modifier = Modifier.size(14.dp))
-                            }
-                        )
-                    }
-                }
-                Spacer(Modifier.height(10.dp))
-            }
-        }
-
-        if (favorites.isNotEmpty()) {
-            item {
-                NotionSectionHeader("Favorites", colors, favoritesExpanded, onToggle = onToggleFavorites)
-            }
-            if (favoritesExpanded) {
-                items(favorites, key = { "f_${it.id}" }) { person ->
-                    PersonRow(
-                        person, colors,
-                        onClick = { onPerson(person.id) },
-                        onLongClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); onLongPress(person) },
-                        onCapture = { onCapture(person.id) },
-                        onChat = { onChat(person.id) }
-                    )
-                }
-            }
-            item { Spacer(Modifier.height(6.dp)) }
-        }
-
-        item {
-            NotionSectionHeader(
-                if (searchQuery.isBlank()) "People" else "Results",
-                colors,
-                allExpanded,
-                onToggle = if (searchQuery.isBlank()) onToggleAll else null
-            )
-        }
-        if (allExpanded || searchQuery.isNotBlank()) {
-            if (people.isEmpty()) {
-                item {
-                    EmptyHint(
-                        colors,
-                        if (searchQuery.isNotBlank()) "No people match \"$searchQuery\""
-                        else "Add someone — then capture a memory in one tap"
-                    )
-                }
-            } else {
-                items(people, key = { it.id }) { person ->
-                    PersonRow(
-                        person, colors,
-                        onClick = { onPerson(person.id) },
-                        onLongClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); onLongPress(person) },
-                        onCapture = { onCapture(person.id) },
-                        onChat = { onChat(person.id) }
-                    )
-                }
-            }
-        }
-        item {
-            Text(
-                "${people.size} ${if (people.size == 1) "person" else "people"}",
-                color = colors.textTertiary,
-                fontSize = 12.sp,
-                fontFamily = GeneFontFamily,
-                modifier = Modifier.fillMaxWidth().padding(vertical = 20.dp),
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center
-            )
-        }
-    }
-}
-
-@Composable
-private fun ChatsHomeContent(
-    colors: GeneColors,
-    sessions: List<SessionWithPerson>,
-    searchQuery: String,
-    onOpenChat: (Long, Long) -> Unit,
-    onOpenGroupChat: (Long) -> Unit,
-    onStartChat: () -> Unit,
-    onStartGroupChat: () -> Unit
-) {
-    val recent = remember(sessions) { sessions.take(8) }
-    val favs = remember(sessions) { sessions.filter { it.session.favorite } }
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(top = 100.dp, bottom = 100.dp)
-    ) {
-        item {
-            Column(Modifier.padding(horizontal = GeneSpace.lg, vertical = GeneSpace.xs)) {
-                Text("Chats", color = colors.textPrimary, fontSize = 28.sp, fontWeight = FontWeight.Bold, fontFamily = GeneFontFamily, letterSpacing = (-0.5).sp)
-                Text("Sessions across everyone", color = colors.textSecondary, fontSize = 13.sp, fontFamily = GeneFontFamily)
-                Spacer(Modifier.height(14.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    ChatStartBento(
-                        title = "Start chat",
-                        subtitle = "One person",
-                        icon = Icons.Outlined.ChatBubbleOutline,
-                        colors = colors,
-                        filled = true,
-                        onClick = onStartChat,
-                        modifier = Modifier.weight(1f)
-                    )
-                    ChatStartBento(
-                        title = "Start group chat",
-                        subtitle = "With @mentions",
-                        icon = Icons.Outlined.Groups,
-                        colors = colors,
-                        filled = false,
-                        onClick = onStartGroupChat,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-            }
-            Spacer(Modifier.height(12.dp))
-        }
-        if (searchQuery.isBlank() && recent.isNotEmpty()) {
-            item { NotionSectionHeader("Recents", colors) }
-            item {
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = GeneSpace.md, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    items(recent, key = { "rs_${it.session.id}" }) { item ->
-                        NotionRecentCard(
-                            title = item.session.title.ifBlank { "Chat" },
-                            coverColor = colors.pastel(item.session.id.toInt()),
-                            colors = colors,
-                            onClick = {
-                                if (item.session.isGroup) onOpenGroupChat(item.session.id)
-                                else onOpenChat(item.session.personId, item.session.id)
-                            },
-                            coverContent = {
-                                Icon(
-                                    if (item.session.isGroup) Icons.Outlined.Groups else Icons.Outlined.ChatBubbleOutline,
-                                    null,
-                                    tint = colors.textPrimary.copy(alpha = 0.5f),
-                                    modifier = Modifier.size(28.dp)
-                                )
-                            },
-                            footerIcon = {
-                                Icon(
-                                    if (item.session.isGroup) Icons.Outlined.Groups else Icons.Outlined.ChatBubbleOutline,
-                                    null,
-                                    tint = colors.textSecondary,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                            }
-                        )
-                    }
-                }
-                Spacer(Modifier.height(10.dp))
-            }
-        }
-        if (searchQuery.isBlank() && favs.isNotEmpty()) {
-            item { NotionSectionHeader("Favorites", colors) }
-            items(favs, key = { "fs_${it.session.id}" }) { item ->
-                SessionRow(item, colors) {
-                    if (item.session.isGroup) onOpenGroupChat(item.session.id)
-                    else onOpenChat(item.session.personId, item.session.id)
-                }
-            }
-        }
-        item { NotionSectionHeader(if (searchQuery.isBlank()) "All chats" else "Results", colors) }
-        if (sessions.isEmpty()) {
-            item {
-                EmptyHint(
-                    colors,
-                    if (searchQuery.isNotBlank()) "No chats match \"$searchQuery\""
-                    else "Start a chat or group — they’ll land here"
-                )
-            }
-        } else {
-            items(sessions, key = { it.session.id }) { item ->
-                SessionRow(item, colors) {
-                    if (item.session.isGroup) onOpenGroupChat(item.session.id)
-                    else onOpenChat(item.session.personId, item.session.id)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ChatStartBento(
-    title: String,
-    subtitle: String,
-    icon: ImageVector,
-    colors: GeneColors,
-    filled: Boolean,
+    searching: Boolean,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    onLongClick: () -> Unit
 ) {
-    val shape = RoundedCornerShape(16.dp)
-    Column(
-        modifier = modifier
-            .height(96.dp)
-            .clip(shape)
-            .background(if (filled) colors.pillActive else colors.surface)
-            .border(0.5.dp, colors.border.copy(alpha = if (filled) 0f else 0.7f), shape)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.SpaceBetween
-    ) {
-        Icon(
-            icon,
-            contentDescription = null,
-            tint = if (filled) colors.onPillActive else colors.textPrimary,
-            modifier = Modifier.size(22.dp)
-        )
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(
-                title,
-                color = if (filled) colors.onPillActive else colors.textPrimary,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.SemiBold,
-                fontFamily = GeneFontFamily
-            )
-            Text(
-                subtitle,
-                color = if (filled) colors.onPillActive.copy(alpha = 0.75f) else colors.textSecondary,
-                fontSize = 12.sp,
-                fontFamily = GeneFontFamily
-            )
-        }
-    }
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun PersonRow(
-    person: Person,
-    colors: GeneColors,
-    onClick: () -> Unit,
-    onLongClick: () -> Unit,
-    onCapture: () -> Unit,
-    onChat: () -> Unit
-) {
-    val haptic = LocalHapticFeedback.current
+    val secondary = androidx.compose.ui.graphics.Color(0xFF888888)
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .combinedClickable(
-                onClick = onClick,
-                onLongClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    onLongClick()
-                }
-            )
-            .padding(horizontal = 14.dp, vertical = 8.dp),
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .padding(horizontal = HomeRowHPad, vertical = HomeRowVPad),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(
-            modifier = Modifier
-                .size(32.dp)
-                .clip(RoundedCornerShape(8.dp))
-                .background(colors.pastel(person.id.toInt())),
-            contentAlignment = Alignment.Center
-        ) {
-            if (!person.avatar.isNullOrBlank()) {
-                MemojiAvatar(config = MemojiConfig.deserialize(person.avatar), size = 26.dp)
-            } else {
-                Text(person.name.take(1).uppercase(), color = colors.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, fontFamily = GeneFontFamily)
-            }
-        }
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(person.name, color = colors.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium, fontFamily = GeneFontFamily, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, false))
-                if (person.favorite) {
-                    Spacer(Modifier.width(6.dp))
-                    Icon(Icons.Outlined.Star, null, tint = colors.textTertiary, modifier = Modifier.size(14.dp))
-                }
-            }
-            Text(
-                when {
-                    person.interactionCount > 0 -> "${person.interactionCount} memories"
-                    person.note.isNotBlank() -> person.note
-                    else -> "No memories yet"
-                },
-                color = colors.textSecondary,
-                fontSize = 12.sp,
-                fontFamily = GeneFontFamily,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-        GeneBarAction(
-            onClick = onCapture,
-            colors = colors,
-            contentDescription = "Capture"
-        ) {
-            Icon(Icons.Outlined.EditNote, null, tint = colors.accent, modifier = Modifier.size(18.dp))
-        }
-        GeneBarAction(
-            onClick = onChat,
-            colors = colors,
-            contentDescription = "Chat"
-        ) {
-            Icon(Icons.Outlined.ChatBubbleOutline, null, tint = colors.textSecondary, modifier = Modifier.size(17.dp))
-        }
-    }
-}
-
-@Composable
-private fun SessionRow(item: SessionWithPerson, colors: GeneColors, onClick: () -> Unit) {
-    NotionListRow(
-        title = item.session.title.ifBlank { if (item.session.isGroup) "Group chat" else "Untitled chat" },
-        subtitle = "${item.personName} · ${item.session.updatedAt.asRelativeTime()}" +
-            if (item.session.messageCount > 0) " · ${item.session.messageCount} msgs" else "",
-        colors = colors,
-        tileColor = colors.pastel(item.session.id.toInt()),
-        onClick = onClick,
-        leading = {
-            Icon(
-                when {
-                    item.session.favorite -> Icons.Outlined.Star
-                    item.session.isGroup -> Icons.Outlined.Groups
-                    else -> Icons.Outlined.ChatBubbleOutline
-                },
-                null,
-                tint = colors.textPrimary,
-                modifier = Modifier.size(14.dp)
-            )
-        }
-    )
-}
-
-@Composable
-private fun PersonAvatar(person: Person, size: Dp, colors: GeneColors) {
-    if (!person.avatar.isNullOrBlank()) {
-        MemojiAvatar(config = MemojiConfig.deserialize(person.avatar), size = size)
-    } else {
-        Box(
-            Modifier.size(size).clip(CircleShape).background(colors.avatar),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(person.name.take(1).uppercase(), color = colors.textPrimary, fontSize = (size.value * 0.38f).sp, fontWeight = FontWeight.Bold, fontFamily = GeneFontFamily)
-        }
-    }
-}
-
-@Composable
-private fun HomeSearchField(
-    colors: GeneColors,
-    hazeState: HazeState?,
-    query: String,
-    onQueryChange: (String) -> Unit,
-    onClear: () -> Unit
-) {
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
-    ) {
-        GeneGlassInputBar(
-            colors = colors,
-            hazeState = hazeState,
-            value = query,
-            onValueChange = onQueryChange,
-            placeholder = "Search people or chats",
-            singleLine = true,
-            maxLines = 1,
-            modifier = Modifier.weight(1f),
-            leading = {
-                Icon(
-                    Icons.Outlined.Search,
-                    contentDescription = null,
-                    tint = colors.textSecondary,
-                    modifier = Modifier
-                        .padding(start = 2.dp)
-                        .size(18.dp)
+        Box(modifier = Modifier.size(HomeAvatar), contentAlignment = Alignment.Center) {
+            if (row.secondaryBlob != null) {
+                BlobAvatar(
+                    config = row.secondaryBlob,
+                    size = 34.dp,
+                    animated = false,
+                    modifier = Modifier.align(Alignment.TopStart)
                 )
-            },
-            trailing = {
-                if (query.isNotEmpty()) {
-                    GeneBarAction(
-                        onClick = { onQueryChange("") },
-                        muted = true,
-                        colors = colors,
-                        contentDescription = "Clear"
-                    ) {
-                        Icon(
-                            Icons.Outlined.Close,
-                            contentDescription = null,
-                            tint = colors.textSecondary,
-                            modifier = Modifier.size(15.dp)
+                BlobAvatar(
+                    config = row.blob,
+                    size = 38.dp,
+                    animated = true,
+                    modifier = Modifier.align(Alignment.BottomEnd)
+                )
+            } else {
+                BlobAvatar(config = row.blob, size = HomeAvatar, animated = true)
+            }
+        }
+
+        Spacer(Modifier.width(14.dp))
+
+        Column(modifier = Modifier.weight(1f)) {
+            // Name + optional tag ........ timestamp  (one row, like screenshot)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = row.title,
+                        color = androidx.compose.ui.graphics.Color.White,
+                        fontSize = 18.sp,
+                        fontFamily = GeneFontFamily,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    if (!searching && !row.tag.isNullOrBlank()) {
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = row.tag,
+                            color = secondary,
+                            fontSize = 12.sp,
+                            fontFamily = GeneFontFamily,
+                            maxLines = 1,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(100.dp))
+                                .background(colors.elevated)
+                                .padding(horizontal = 9.dp, vertical = 3.dp)
+                        )
+                    }
+                    if (searching && row.kindLabel != null) {
+                        Spacer(Modifier.weight(1f))
+                        Text(
+                            text = row.kindLabel,
+                            color = secondary,
+                            fontSize = 14.sp,
+                            fontFamily = GeneFontFamily
                         )
                     }
                 }
-            }
-        )
-        TextButton(onClick = onClear) { Text("Cancel", color = colors.accent, fontSize = 14.sp, fontFamily = GeneFontFamily) }
-    }
-}
-
-@Composable
-private fun EmptyHint(colors: GeneColors, message: String) {
-    Box(Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 40.dp), contentAlignment = Alignment.Center) {
-        Text(message, color = colors.textSecondary, fontSize = 15.sp, fontFamily = GeneFontFamily)
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun NewPersonSheet(colors: GeneColors, onDismiss: () -> Unit, onCreate: (String, String) -> Unit) {
-    var name by remember { mutableStateOf("") }
-    var note by remember { mutableStateOf("") }
-    val focusRequester = remember { FocusRequester() }
-    val focusManager = LocalFocusManager.current
-    LaunchedEffect(Unit) { focusRequester.requestFocus() }
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = colors.surface) {
-        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
-            Text("New person", color = colors.textPrimary, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, fontFamily = GeneFontFamily)
-            Spacer(Modifier.height(6.dp))
-            Text("Then capture a memory right away.", color = colors.textSecondary, fontSize = 13.sp, fontFamily = GeneFontFamily)
-            Spacer(Modifier.height(16.dp))
-            OutlinedTextField(
-                value = name, onValueChange = { name = it },
-                placeholder = { Text("Name", color = colors.textTertiary) },
-                singleLine = true, modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
-                shape = RoundedCornerShape(10.dp), colors = fieldColors(colors)
-            )
-            Spacer(Modifier.height(10.dp))
-            OutlinedTextField(
-                value = note, onValueChange = { note = it },
-                placeholder = { Text("Note (optional)", color = colors.textTertiary) },
-                minLines = 2, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(10.dp),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = {
-                    focusManager.clearFocus()
-                    if (name.isNotBlank()) onCreate(name.trim(), note.trim())
-                }),
-                colors = fieldColors(colors)
-            )
-            Spacer(Modifier.height(16.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = onDismiss) { Text("Cancel", color = colors.textSecondary) }
-                TextButton(onClick = { if (name.isNotBlank()) onCreate(name.trim(), note.trim()) }, enabled = name.isNotBlank()) {
-                    Text("Create", color = colors.accent, fontWeight = FontWeight.Bold)
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun PersonPickerSheet(
-    title: String,
-    colors: GeneColors,
-    people: List<Person>,
-    onDismiss: () -> Unit,
-    onPick: (Long) -> Unit
-) {
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = colors.surface) {
-        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 24.dp)) {
-            Text(title, color = colors.textPrimary, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, fontFamily = GeneFontFamily, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
-            if (people.isEmpty()) {
-                Text("Add a person first.", color = colors.textSecondary, modifier = Modifier.padding(20.dp), fontFamily = GeneFontFamily)
-            } else {
-                people.forEach { person ->
-                    val label = if (person.isSelf) person.name.ifBlank { "You" } else person.name
-                    PersonRow(
-                        person = person.copy(name = if (person.isSelf && person.name == "You") "You · self" else label),
-                        colors = colors,
-                        onClick = { onPick(person.id) },
-                        onLongClick = {},
-                        onCapture = { onPick(person.id) },
-                        onChat = { onPick(person.id) }
+                if (!searching && row.timeMs > 0) {
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        text = formatHomeTime(row.timeMs),
+                        color = secondary,
+                        fontSize = 14.sp,
+                        fontFamily = GeneFontFamily
                     )
                 }
             }
+            if (row.preview.isNotBlank()) {
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    text = row.preview,
+                    color = secondary,
+                    fontSize = 15.sp,
+                    fontFamily = GeneFontFamily,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
+    }
+}
+
+private fun buildHomeRows(
+    db: GeneDatabase?,
+    people: List<Person>,
+    query: String,
+    searching: Boolean
+): List<HomeRow> {
+    if (db == null) return emptyList()
+    val q = query.lowercase()
+    val out = mutableListOf<HomeRow>()
+
+    // People (bots) — primary list entries
+    people.forEach { person ->
+        val session = db.latestSessionForPerson(person.id)
+        val preview = session?.let { db.lastMessagePreview(it.id) }
+        val title = person.name
+        val noteTag = person.note.takeIf { it.isNotBlank() }?.take(24)
+        val previewText = preview?.first?.take(80)
+            ?: person.note.takeIf { it.isNotBlank() }
+            ?: ""
+        val time = preview?.second ?: session?.updatedAt ?: person.lastSeen
+        if (q.isEmpty() || title.lowercase().contains(q) || previewText.lowercase().contains(q) || (noteTag?.lowercase()?.contains(q) == true)) {
+            out.add(
+                HomeRow(
+                    key = "person-${person.id}",
+                    title = title,
+                    preview = previewText,
+                    timeMs = time,
+                    blob = personBlob(person.avatar, person.name),
+                    tag = if (!searching) noteTag else null,
+                    kindLabel = if (searching) "Bot" else null,
+                    isGroup = false,
+                    personId = person.id,
+                    sessionId = session?.id
+                )
+            )
+        }
+    }
+
+    // Group sessions
+    db.allSessions().filter { it.session.isGroup }.forEach { item ->
+        val preview = db.lastMessagePreview(item.session.id)
+        val title = item.personName.ifBlank { item.session.title }.ifBlank { "Group" }
+        val previewText = preview?.first?.take(80) ?: ""
+        if (q.isEmpty() || title.lowercase().contains(q) || previewText.lowercase().contains(q)) {
+            val members = item.memberNames
+            val primary = personBlob(item.personAvatar, title)
+            val secondary = if (members.size >= 2) {
+                personBlob(null, members.getOrElse(1) { "g" })
+            } else primary.copy(color = primary.color.copy(alpha = 0.7f))
+            out.add(
+                HomeRow(
+                    key = "group-${item.session.id}",
+                    title = title,
+                    preview = previewText.ifBlank { "Group Chat" },
+                    timeMs = preview?.second ?: item.session.updatedAt,
+                    blob = primary,
+                    secondaryBlob = secondary,
+                    kindLabel = if (searching) "Group Chat" else null,
+                    isGroup = true,
+                    personId = item.session.personId,
+                    sessionId = item.session.id
+                )
+            )
+        }
+    }
+
+    return out.sortedByDescending { it.timeMs }
+}
+
+private fun formatHomeTime(ms: Long): String {
+    if (ms <= 0) return ""
+    val now = Calendar.getInstance()
+    val then = Calendar.getInstance().apply { timeInMillis = ms }
+    val sameDay = now.get(Calendar.YEAR) == then.get(Calendar.YEAR) &&
+        now.get(Calendar.DAY_OF_YEAR) == then.get(Calendar.DAY_OF_YEAR)
+    val yesterday = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, -1) }
+    val isYesterday = yesterday.get(Calendar.YEAR) == then.get(Calendar.YEAR) &&
+        yesterday.get(Calendar.DAY_OF_YEAR) == then.get(Calendar.DAY_OF_YEAR)
+    return when {
+        sameDay -> SimpleDateFormat("h:mm a", Locale.getDefault()).format(Date(ms))
+        isYesterday -> "Yesterday"
+        now.get(Calendar.YEAR) == then.get(Calendar.YEAR) ->
+            SimpleDateFormat("MMM d", Locale.getDefault()).format(Date(ms))
+        else -> SimpleDateFormat("MMM d, yyyy", Locale.getDefault()).format(Date(ms))
     }
 }
 
@@ -896,24 +574,19 @@ private fun GroupMemberPickerSheet(
                 .padding(bottom = 28.dp)
         ) {
             Text(
-                "New group chat",
+                "New Group Chat",
                 color = colors.textPrimary,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.SemiBold,
+                fontSize = 22.sp,
                 fontFamily = GeneFontFamily,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
             )
-            Text(
-                "Pick at least two people. @mention them in the chat to get replies.",
-                color = colors.textSecondary,
-                fontSize = 13.sp,
-                fontFamily = GeneFontFamily,
-                modifier = Modifier
-                    .padding(horizontal = 20.dp)
-                    .padding(bottom = 12.dp)
-            )
             if (people.isEmpty()) {
-                Text("Add people first.", color = colors.textSecondary, modifier = Modifier.padding(20.dp), fontFamily = GeneFontFamily)
+                Text(
+                    "Add bots first.",
+                    color = colors.textSecondary,
+                    modifier = Modifier.padding(20.dp),
+                    fontFamily = GeneFontFamily
+                )
             } else {
                 people.forEach { person ->
                     val checked = person.id in selected
@@ -926,142 +599,38 @@ private fun GroupMemberPickerSheet(
                             .padding(horizontal = 20.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(32.dp)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(colors.pastel(person.id.toInt())),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                person.name.take(1).uppercase(),
-                                color = colors.textPrimary,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                fontFamily = GeneFontFamily
-                            )
-                        }
+                        BlobAvatar(
+                            config = personBlob(person.avatar, person.name),
+                            size = 36.dp,
+                            animated = false
+                        )
                         Spacer(Modifier.width(12.dp))
                         Text(
                             person.name,
                             color = colors.textPrimary,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Medium,
+                            fontSize = 17.sp,
                             fontFamily = GeneFontFamily,
                             modifier = Modifier.weight(1f)
                         )
-                        Box(
-                            modifier = Modifier
-                                .size(22.dp)
-                                .clip(CircleShape)
-                                .background(if (checked) colors.pillActive else colors.pill)
-                                .border(0.5.dp, colors.border.copy(alpha = 0.5f), CircleShape),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            if (checked) {
-                                Text("✓", color = colors.onPillActive, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                            }
+                        if (checked) {
+                            Text("✓", color = colors.accent, fontSize = 18.sp, fontFamily = GeneFontFamily)
                         }
                     }
                 }
             }
-            Spacer(Modifier.height(12.dp))
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp),
-                horizontalArrangement = Arrangement.End
-            ) {
-                TextButton(onClick = onDismiss) {
-                    Text("Cancel", color = colors.textSecondary, fontFamily = GeneFontFamily)
-                }
-                TextButton(
-                    onClick = { onCreate(selected.toList()) },
-                    enabled = selected.size >= 2
-                ) {
-                    Text(
-                        "Create group",
-                        color = if (selected.size >= 2) colors.accent else colors.textTertiary,
-                        fontWeight = FontWeight.Bold,
-                        fontFamily = GeneFontFamily
-                    )
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun PersonActionSheet(
-    person: Person,
-    colors: GeneColors,
-    onDismiss: () -> Unit,
-    onToggleFavorite: () -> Unit,
-    onEdit: () -> Unit,
-    onCustomizeMemoji: () -> Unit,
-    onCapture: () -> Unit,
-    onChat: () -> Unit,
-    onDelete: () -> Unit
-) {
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = colors.surface) {
-        Column(
-            Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp).padding(bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
-        ) {
-            Text(person.name, fontWeight = FontWeight.Bold, fontSize = 17.sp, color = colors.textPrimary, fontFamily = GeneFontFamily, modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp))
-            ActionRow(Icons.Outlined.EditNote, "Capture memory", colors.accent, onCapture)
-            ActionRow(Icons.Outlined.ChatBubbleOutline, "Chat", colors.textPrimary, onChat)
-            ActionRow(Icons.Outlined.PushPin, if (person.favorite) "Unpin" else "Pin", colors.textPrimary, onToggleFavorite)
-            ActionRow(Icons.Outlined.Face, "Customize Memoji", colors.accent, onCustomizeMemoji)
-            ActionRow(Icons.Outlined.Edit, "Rename", colors.textPrimary, onEdit)
-            if (!person.isSelf) {
-                ActionRow(Icons.Outlined.Delete, "Delete", colors.danger, onDelete)
-            }
-        }
-    }
-}
-
-@Composable
-private fun ActionRow(icon: ImageVector, label: String, tint: Color, onClick: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(icon, null, tint = tint, modifier = Modifier.size(20.dp))
-        Spacer(Modifier.width(14.dp))
-        Text(label, color = tint, fontSize = 16.sp, fontFamily = GeneFontFamily)
-    }
-}
-
-@Composable
-private fun EditPersonDialog(person: Person, colors: GeneColors, onDismiss: () -> Unit, onSave: (String) -> Unit) {
-    var name by remember { mutableStateOf(person.name) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Rename", color = colors.textPrimary, fontWeight = FontWeight.Bold, fontFamily = GeneFontFamily) },
-        text = {
-            OutlinedTextField(
-                value = name, onValueChange = { name = it }, singleLine = true,
-                modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(10.dp), colors = fieldColors(colors)
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "Create",
+                color = if (selected.size >= 2) colors.accent else colors.textTertiary,
+                fontSize = 17.sp,
+                fontFamily = GeneFontFamily,
+                modifier = Modifier
+                    .padding(horizontal = 20.dp)
+                    .clickable(enabled = selected.size >= 2) {
+                        onCreate(selected.toList())
+                    }
+                    .padding(vertical = 12.dp)
             )
-        },
-        confirmButton = {
-            TextButton(onClick = { onSave(name.trim()) }, enabled = name.isNotBlank()) {
-                Text("Save", color = colors.accent, fontWeight = FontWeight.Bold)
-            }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", color = colors.textSecondary) } },
-        containerColor = colors.surface
-    )
+        }
+    }
 }
-
-@Composable
-private fun fieldColors(colors: GeneColors) = OutlinedTextFieldDefaults.colors(
-    focusedBorderColor = Color.Transparent,
-    unfocusedBorderColor = Color.Transparent,
-    focusedContainerColor = Color.Transparent,
-    unfocusedContainerColor = Color.Transparent,
-    focusedTextColor = colors.textPrimary,
-    unfocusedTextColor = colors.textPrimary
-)

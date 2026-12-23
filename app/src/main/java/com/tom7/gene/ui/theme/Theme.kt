@@ -13,115 +13,116 @@ import androidx.compose.ui.unit.sp
 private val ColorWhite = Color.White
 
 private val DarkColorScheme = darkColorScheme(
-    background = NotionDarkBg,
-    surface = NotionDarkSurface,
-    primary = NotionDarkPillActive,
-    onBackground = NotionDarkTextPrimary,
-    onSurface = NotionDarkTextPrimary,
-    onPrimary = NotionDarkBg,
-    secondary = NotionBlueDark,
-    onSecondary = NotionDarkBg,
-    outline = NotionDarkBorder,
-    surfaceVariant = NotionDarkElevated,
-    onSurfaceVariant = NotionDarkTextSecondary
+    background = GrokBg,
+    surface = GrokSurface,
+    primary = GrokTextPrimary,
+    onBackground = GrokTextPrimary,
+    onSurface = GrokTextPrimary,
+    onPrimary = GrokBg,
+    secondary = GrokAccent,
+    onSecondary = ColorWhite,
+    outline = GrokDivider,
+    surfaceVariant = GrokElevated,
+    onSurfaceVariant = GrokTextSecondary
 )
 
 private val LightColorScheme = lightColorScheme(
-    background = NotionLightBg,
-    surface = NotionLightSurface,
-    primary = NotionLightPillActive,
-    onBackground = NotionLightTextPrimary,
-    onSurface = NotionLightTextPrimary,
+    background = GrokLightBg,
+    surface = GrokLightSurface,
+    primary = GrokLightTextPrimary,
+    onBackground = GrokLightTextPrimary,
+    onSurface = GrokLightTextPrimary,
     onPrimary = ColorWhite,
-    secondary = NotionBlue,
+    secondary = GrokAccent,
     onSecondary = ColorWhite,
-    outline = NotionLightBorder,
-    surfaceVariant = NotionLightAvatar,
-    onSurfaceVariant = NotionLightTextSecondary
+    outline = GrokLightDivider,
+    surfaceVariant = GrokLightElevated,
+    onSurfaceVariant = GrokLightTextSecondary
 )
 
+/** All weights Normal — size + color carry hierarchy. */
 private fun geneTypography(dark: Boolean): Typography {
-    val primary = if (dark) NotionDarkTextPrimary else NotionLightTextPrimary
-    val secondary = if (dark) NotionDarkTextSecondary else NotionLightTextSecondary
+    val primary = if (dark) GrokTextPrimary else GrokLightTextPrimary
+    val secondary = if (dark) GrokTextSecondary else GrokLightTextSecondary
     return Typography(
         displayLarge = TextStyle(
             fontFamily = GeneFontFamily,
-            fontWeight = FontWeight.Bold,
+            fontWeight = FontWeight.Normal,
             fontSize = 34.sp,
             lineHeight = 40.sp,
-            letterSpacing = (-0.6).sp,
+            letterSpacing = (-0.4).sp,
             color = primary
         ),
         headlineLarge = TextStyle(
             fontFamily = GeneFontFamily,
-            fontWeight = FontWeight.Bold,
-            fontSize = 26.sp,
-            lineHeight = 32.sp,
-            letterSpacing = (-0.4).sp,
+            fontWeight = FontWeight.Normal,
+            fontSize = 28.sp,
+            lineHeight = 34.sp,
+            letterSpacing = (-0.3).sp,
             color = primary
         ),
         titleLarge = TextStyle(
             fontFamily = GeneFontFamily,
-            fontWeight = FontWeight.SemiBold,
-            fontSize = 20.sp,
-            lineHeight = 26.sp,
+            fontWeight = FontWeight.Normal,
+            fontSize = 22.sp,
+            lineHeight = 28.sp,
             letterSpacing = (-0.2).sp,
             color = primary
         ),
         titleMedium = TextStyle(
             fontFamily = GeneFontFamily,
-            fontWeight = FontWeight.SemiBold,
-            fontSize = 16.sp,
-            lineHeight = 22.sp,
+            fontWeight = FontWeight.Normal,
+            fontSize = 18.sp,
+            lineHeight = 24.sp,
             color = primary
         ),
         titleSmall = TextStyle(
             fontFamily = GeneFontFamily,
-            fontWeight = FontWeight.Medium,
-            fontSize = 14.sp,
-            lineHeight = 18.sp,
+            fontWeight = FontWeight.Normal,
+            fontSize = 16.sp,
+            lineHeight = 22.sp,
             color = primary
         ),
         bodyLarge = TextStyle(
             fontFamily = GeneFontFamily,
             fontWeight = FontWeight.Normal,
-            fontSize = 16.sp,
+            fontSize = 17.sp,
             lineHeight = 24.sp,
             color = primary
         ),
         bodyMedium = TextStyle(
             fontFamily = GeneFontFamily,
             fontWeight = FontWeight.Normal,
-            fontSize = 14.sp,
-            lineHeight = 20.sp,
+            fontSize = 15.sp,
+            lineHeight = 22.sp,
             color = primary
         ),
         bodySmall = TextStyle(
             fontFamily = GeneFontFamily,
             fontWeight = FontWeight.Normal,
-            fontSize = 12.sp,
-            lineHeight = 16.sp,
+            fontSize = 13.sp,
+            lineHeight = 18.sp,
             color = secondary
         ),
         labelLarge = TextStyle(
             fontFamily = GeneFontFamily,
-            fontWeight = FontWeight.Medium,
-            fontSize = 14.sp,
-            lineHeight = 18.sp,
+            fontWeight = FontWeight.Normal,
+            fontSize = 16.sp,
+            lineHeight = 22.sp,
             color = primary
         ),
         labelMedium = TextStyle(
             fontFamily = GeneFontFamily,
-            fontWeight = FontWeight.Medium,
-            fontSize = 12.sp,
-            lineHeight = 16.sp,
+            fontWeight = FontWeight.Normal,
+            fontSize = 13.sp,
+            lineHeight = 18.sp,
             color = secondary
         ),
         labelSmall = TextStyle(
             fontFamily = GeneFontFamily,
-            fontWeight = FontWeight.Medium,
-            fontSize = 11.sp,
-            lineHeight = 14.sp,
+            fontWeight = FontWeight.Normal,
+            fontSize = 12.sp,
+            lineHeight = 16.sp,
             color = secondary
         )
     )

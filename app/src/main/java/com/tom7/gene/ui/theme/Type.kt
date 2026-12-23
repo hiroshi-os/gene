@@ -1,6 +1,5 @@
 package com.tom7.gene.ui.theme
 
-import androidx.compose.runtime.Composable
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -8,7 +7,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.tom7.gene.R
 
-/** Notion-adjacent geometric sans (Inter). */
+/**
+ * Clean geometric sans. Prefer Normal weight everywhere —
+ * hierarchy comes from size and color, never bold.
+ */
 val GeneFontFamily = FontFamily(
     Font(R.font.inter_regular, FontWeight.Normal),
     Font(R.font.inter_medium, FontWeight.Medium),
@@ -27,10 +29,10 @@ object GeneSpace {
 }
 
 object GeneRadius {
-    val xs: Dp = 6.dp
-    val sm: Dp = 10.dp
-    val md: Dp = 12.dp
-    val lg: Dp = 16.dp
+    val xs: Dp = 8.dp
+    val sm: Dp = 12.dp
+    val md: Dp = 16.dp
+    val lg: Dp = 20.dp
     val xl: Dp = 24.dp
     val pill: Dp = 50.dp
 }
